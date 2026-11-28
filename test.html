@@ -2093,9 +2093,8 @@ function panelPicksBody(photo, lg){
   const nx = ti >= 0 ? teamState(CFG.mnTeams[ti], ti).next : null;
   if (nx && nx.state === 'pre'){ const ev = findEvent(nx.id) || nx;
     out += `<div class="wl" style="margin-bottom:1rem"><div class="wli" data-gid="${ev.id}" data-path="${path}"><span class="wk"><span class="chip">UPCOMING</span></span><b>${esc(ev.teams[0].abbr)} @ ${esc(ev.teams[1].abbr)}</b><span class="wr">${whenText(ev.date)}</span><i>›</i></div></div>` + boardCount(ev.id); }
-  // 3) the photo, then earlier games
+  // 3) the photo (older games' results stay on each game's page)
   out += photo || '';
-  started.slice(1, 5).forEach(id => { out += gameBlock(id, false); });
   return out;
 }
 
