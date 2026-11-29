@@ -406,6 +406,9 @@ tr.cut td{border-bottom:2px dashed var(--line)}
 .sosl b{display:block;font-size:1rem}.sosl small{color:var(--dim);font-size:.65rem}.sosl i{color:var(--dim);font-style:normal}.sosl.me .sost{color:var(--gold)}
 .sosx{padding:.1rem 0 .5rem 1.7rem;font-size:.82rem}.sosx div{display:grid;grid-template-columns:5.5rem 1fr 3rem 2.5rem;padding:.15rem 0;color:var(--dim)}.sosx div span:nth-child(2){color:var(--txt,#fff)}.sosx em{font-style:normal;color:#ff9b5b;font-weight:800;font-size:.7rem}
 .lb{width:100%;border-collapse:collapse;font-size:.95rem}.lb th{color:var(--dim);font-size:.72rem;font-weight:700;text-align:right;padding:.3rem .2rem;letter-spacing:.06em}.lb th:nth-child(2),.lb td:nth-child(2){text-align:left}
+.aitag{display:inline-block;margin-left:.3rem;padding:0 .28rem;border-radius:.25rem;background:#3a8dde;color:#fff;font-size:.62rem;font-weight:800;letter-spacing:.04em;vertical-align:.12em}
+.lb tr.bot td,.pg tr.bot td.n{color:#8fc3f5}.lb tr.bot{background:rgba(58,141,222,.08)}.pg tr.bot td{background:rgba(58,141,222,.08)}
+.tdbox h3{color:var(--gold)}.tdmsg{font-size:.95rem;line-height:1.35}.tdline{font-size:.8rem;margin-top:.5rem;color:var(--dim)}.tdline b{color:var(--text,#fff)}
 .lb td{padding:.5rem .2rem;border-top:1px solid var(--line);text-align:right}.lb td:first-child{color:var(--dim);width:1.6rem;text-align:left}.lb tr.me td{color:var(--gold);font-weight:800}.lb td b{font-size:1.1rem}
 .ap{padding:.45rem 0;border-top:1px solid var(--line)}.ap .apn{font-weight:800;margin-bottom:.2rem}.ap .apn.me{color:var(--gold)}.ap .apc{display:flex;flex-wrap:wrap;gap:.3rem}
 .apc span{font-size:.78rem;background:#1a2030;border-radius:6px;padding:.2rem .45rem}.apc span.W{background:#14361f;color:#3ddc84}.apc span.L{background:#3a1616;color:#ff8080}
@@ -2005,6 +2008,10 @@ function pickLabel(k, v, L, teams){
 }
 // long last names shrink to initials (S. Gilgeous-Alexander -> SGA)
 function abbrName(who){ const ln = lastName(who); if (ln.includes('-')) return ((who || '')[0] || '') + (ln.match(/[A-Z]/g) || []).join(''); return ln.length <= 7 ? ln : ln.slice(0, 3); }
+// AI players are named "<Name> (AI)": show the name with a small AI tag so it never gets cut off
+const isBot = n => / \(AI\)$/.test(n || '');
+const nameHTML = n => isBot(n) ? `${esc(n.replace(/ \(AI\)$/, ''))}<span class="aitag">AI</span>` : esc(n);
+const BOTNAME = { nba: 'Timberbot', nfl: 'Skol Bot' };
 // grid columns for one game: header + line shown once; each cell is just the pick
 function gridCols(L, teams){
   const dogOf = l => l.dog || (teams || []).find(t => t.abbr !== l.fav)?.abbr || 'DOG';
@@ -2034,11 +2041,14 @@ function allPicksBox(id, title){
   const scored = rows.map(r => { const g = gradeRow(r) || {}; return { r, g, pts: Object.entries(g).filter(([k, v]) => !k.endsWith('Txt') && v === 'W').length }; });
   scored.sort((a, b) => (fin ? b.pts - a.pts : 0) || (b.r.user_name === PNAME) - (a.r.user_name === PNAME) || a.r.user_name.localeCompare(b.r.user_name));
   const head = `<tr><th></th>${cols.map(c => `<th>${esc(c.head)}<small>${esc(c.sub)}</small></th>`).join('')}${fin ? '<th>PTS</th>' : ''}</tr>`;
-  const body = scored.map(({ r, g, pts }) => `<tr class="${r.user_name === PNAME ? 'me' : ''}"><td class="n">${esc(r.user_name)}</td>${cols.map(c => {
+  const body = scored.map(({ r, g, pts }) => `<tr class="${r.user_name === PNAME ? 'me' : ''}${isBot(r.user_name) ? ' bot' : ''}"><td class="n">${nameHTML(r.user_name)}</td>${cols.map(c => {
     const v = r.picks[c.k]; if (!v) return '<td class="dim">–</td>';
     const d = c.diff(v, r.lines || {});
     return `<td class="${g[c.k] || ''}">${esc(c.cell(v, r.lines || {}))}${d ? `<small>${esc(d)}</small>` : ''}</td>`; }).join('')}${fin ? `<td class="pt">${pts}</td>` : ''}</tr>`).join('');
-  return `<div class="box">${title || "<h3>EVERYONE'S PICKS</h3>"}<table class="pg tnum">${head}${body}</table>${rows.some(r => JSON.stringify(r.lines || {}) !== JSON.stringify(L)) ? '<div class="dim" style="font-size:.72rem;margin-top:.4rem">Small numbers: that player got a different line when they picked.</div>' : ''}</div>`;
+  const bot = fin && scored.find(x => isBot(x.r.user_name)), bn = bot && bot.r.user_name.replace(/ \(AI\)$/, '');
+  const beat = bot ? scored.filter(x => !isBot(x.r.user_name) && x.pts > bot.pts).map(x => esc(x.r.user_name)) : [];
+  const td = bot ? `<div class="tdline">${beat.length ? `<b>Took down ${esc(bn)}:</b> ${beat.join(', ')}` : `<b>${esc(bn)} wasn't taken down.</b> Nobody beat its ${bot.pts}.`}</div>` : '';
+  return `<div class="box">${title || "<h3>EVERYONE'S PICKS</h3>"}<table class="pg tnum">${head}${body}</table>${td}${rows.some(r => JSON.stringify(r.lines || {}) !== JSON.stringify(L)) ? '<div class="dim" style="font-size:.72rem;margin-top:.4rem">Small numbers: that player got a different line when they picked.</div>' : ''}</div>`;
 }
 function boardCount(id){
   if (!Array.isArray(BOARD)) return '';
@@ -2084,8 +2094,17 @@ function panelPicksBody(photo, lg){
   // 1) the game that just finished (or is on now), with everyone's results
   if (started[0]) out += gameBlock(started[0], true);
   // 2) season standings
+  // the bot challenge: Take Down Timberbot / Take Down Skol Bot
+  const bn = BOTNAME[lg], bu = st.find(u => isBot(u.name));
+  if (bn){
+    const people = st.filter(u => !isBot(u.name) && u.g), ahead = bu ? people.filter(u => u.w > bu.w) : [];
+    const msg = !bu || !bu.g ? `${bn} is on the board. Finish ahead of it to take it down.`
+      : ahead.length ? `${bn} has ${bu.w} pts. ${ahead.length === 1 ? '1 player is' : ahead.length + ' players are'} ahead of it: ${ahead.slice(0, 4).map(u => esc(u.name)).join(', ')}${ahead.length > 4 ? '…' : ''}.`
+      : `${bn} leads with ${bu.w} pts. Nobody's ahead of it yet.`;
+    out += `<div class="box tdbox"><h3>TAKE DOWN ${esc(bn.toUpperCase())}</h3><div class="tdmsg">${msg}</div><div class="dim" style="font-size:.75rem;margin-top:.35rem">${esc(bn)} is an AI that researches every game and picks on its own.</div></div>`;
+  }
   out += `<div class="box"><h3>SEASON STANDINGS</h3>` + (st.length ? `<table class="lb"><tr><th></th><th>PLAYER</th><th>PTS</th><th>LAST</th><th>WIN %</th></tr>` +
-    st.map((u, i) => `<tr class="${u.name === PNAME ? 'me' : ''}"><td>${rankOf(st, i)}</td><td>${esc(u.name)}</td><td><b>${u.w}</b></td><td>${u.last != null ? '+' + u.last : '–'}</td><td>${u.w + u.l ? Math.round(100 * u.w / (u.w + u.l)) + '%' : '–'}</td></tr>`).join('') + `</table>`
+    st.map((u, i) => `<tr class="${u.name === PNAME ? 'me' : ''}${isBot(u.name) ? ' bot' : ''}"><td>${rankOf(st, i)}</td><td>${nameHTML(u.name)}</td><td><b>${u.w}</b></td><td>${u.last != null ? '+' + u.last : '–'}</td><td>${u.w + u.l ? Math.round(100 * u.w / (u.w + u.l)) + '%' : '–'}</td></tr>`).join('') + `</table>`
     : `<div class="dim">No one is on the board yet.</div>`) +
     `<div class="dim" style="font-size:.78rem;margin-top:.6rem">1 point per correct pick. Pushes don't count. Picks lock at ${P.start} and everyone's show after.${PNAME ? ` You're on as <b style="color:var(--gold)">${esc(PNAME)}</b>.` : ''}</div></div>`;
   // the team's next game, tap to make picks
