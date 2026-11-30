@@ -1589,6 +1589,20 @@ async function rosterAvgs(teamId){
   } catch(e){ return null; } }));
   return out.filter(p => p && p.gp >= 4 && p.min >= 20);
 }
+// ESPN core API player props (DraftKings, casino 100). Returns { '<athleteId>|PTS': 24.5, ... }, {} if none posted yet.
+const PROPTYPE = { 'Total Points': 'PTS', 'Total Rebounds': 'REB', 'Total Assists': 'AST', 'Total 3-Point Field Goals': '3PM' };
+async function propLines(eid){
+  const out = {}, base = `https://sports.core.api.espn.com/v2/sports/basketball/leagues/nba/events/${eid}/competitions/${eid}/odds/100/propBets?limit=1000`;
+  try {
+    for (let pg = 1, n = 1; pg <= n && pg <= 5; pg++){
+      const r = await fetch(`${base}&page=${pg}`); if (!r.ok) break;
+      const d = await r.json(); n = d.pageCount || 1;
+      (d.items || []).forEach(i => { const k = PROPTYPE[i.type?.name], id = (i.athlete?.$ref || '').match(/athletes\/(\d+)/)?.[1], v = i.current?.target?.value;
+        if (k && id && typeof v === 'number') out[id + '|' + k] = v; });
+    }
+  } catch(err){}
+  return out;
+}
 async function buildQs(e){
   const sum = D.sum[e.id];
   const m = (sum?.odds?.line || '').match(/^([A-Z]{2,4})\s+(-?\d+(?:\.\d+)?)$/);
@@ -1600,9 +1614,11 @@ async function buildQs(e){
   // 2) a Wolves rotation player and a stat he's known for (points twice as likely)
   const c2 = [];
   mp.filter(p => p.min >= 24).forEach(p => Object.keys(PST).forEach(k => { if (p[k] >= PST[k].min) c2.push({ p, k }); if (k === 'PTS' && p.PTS >= 10) c2.push({ p, k }); }));
-  const q2 = c2.length ? pick(c2) : null;
-  if (q2){ const bl = await blendLine('nba', q2.p.id, q2.k, q2.p[q2.k]);
-    qs.push({ k: 'q2', t: 'pstat', team: 'MIN', id: q2.p.id, who: q2.p.who, stat: q2.k, avg: r1(q2.p[q2.k]), l5: bl.l5, line: bl.line }); }
+  // when the sportsbook has posted player props, only ask about players/stats with a real line, and use that line
+  const props = await propLines(e.id), c2b = c2.filter(x => props[x.p.id + '|' + x.k] != null);
+  const q2 = (c2b.length ? c2b : c2).length ? pick(c2b.length ? c2b : c2) : null;
+  if (q2){ const bl = await blendLine('nba', q2.p.id, q2.k, q2.p[q2.k]), bk = props[q2.p.id + '|' + q2.k];
+    qs.push({ k: 'q2', t: 'pstat', team: 'MIN', id: q2.p.id, who: q2.p.who, stat: q2.k, avg: r1(q2.p[q2.k]), l5: bl.l5, line: bk ?? bl.line, ...(bk != null ? { src: 'book' } : {}) }); }
   const st = Object.fromEntries((sum.stats || []).map(x => [x.abbr, x.s])), pre = (a, k) => parseFloat(st[a]?.[TST[k].pre]);
   // 3) head-to-head: two rotation players with similar numbers, or the two teams in a stat they're close in
   const pairs = [];
@@ -1997,7 +2013,11 @@ function standings(lg){
     u.g++; Object.entries(g).forEach(([k, v]) => { if (k.endsWith('Txt')) return; if (v === 'W') u.w++; else if (v === 'L') u.l++; else if (v === 'P') u.p++; });
     if (r.game_id === lastId) u.last = Object.entries(g).filter(([k, v]) => !k.endsWith('Txt') && v === 'W').length;
   });
-  return Object.values(by).sort((a, b) => b.w - a.w || (b.w / (b.w + b.l || 1)) - (a.w / (a.w + a.l || 1)) || a.l - b.l || a.name.localeCompare(b.name));
+  // ranked by win %; to be ranked you need picks on a quarter of the graded games (minimum 3)
+  const graded = new Set(rowsL.filter(r => FINALS[r.game_id]).map(r => r.game_id)).size, need = Math.max(3, Math.ceil(graded / 4));
+  const out = Object.values(by).map(u => Object.assign(u, { pct: u.w + u.l ? u.w / (u.w + u.l) : 0, ranked: u.g >= need }))
+    .sort((a, b) => b.ranked - a.ranked || b.pct - a.pct || b.w - a.w || a.l - b.l || a.name.localeCompare(b.name));
+  return Object.assign(out, { need, graded });
 }
 function pickLabel(k, v, L, teams){
   if (L.qs){ const q = L.qs.find(x => x.k === k); return q ? `${qShort(q)}: ${(qOpts(q).find(o => o[0] === v) || [, ''])[1]}` : ''; }
@@ -2066,8 +2086,9 @@ function panelPicks(){
   const photo = PKLG === 'nba' && PICKS_PHOTO ? `<img class="wphoto" src="${PICKS_PHOTO}" alt="">` : '';
   return `<div class="wpg ${PKLG === 'nfl' ? 'vk' : ''}">${sw}<div class="wban">${logoImg(P.logo)}<div><b>${P.up} PICKS</b><small>Pick 'em before ${P.start} · 1 point per correct pick</small></div></div>${panelPicksBody(photo, PKLG)}</div>`;
 }
-// tied players share a rank (T1 for a tie at the top)
-function rankOf(st, i){ const same = u => u.w === st[i].w && u.l === st[i].l; const first = st.findIndex(same); return (st.filter(same).length > 1 ? 'T' : '') + (first + 1); }
+// tied players share a rank (T1 for a tie at the top); unranked players (too few games picked) show a dash
+// named pickRank, not rankOf: the wrestling code already has a rankOf(name) and the later one was overwriting it
+function pickRank(st, i){ if (!st[i].ranked) return '–'; const same = u => u.ranked && u.pct === st[i].pct; const first = st.findIndex(same); return (st.filter(same).length > 1 ? 'T' : '') + (first + 1); }
 function panelPicksBody(photo, lg){
   const P = PICKTEAMS[LGPATH[lg]], path = LGPATH[lg];
   if (!BOARD && !BOARDING) loadBoard().then(() => { if (mTab === 'pk' && !mDetail) mobileRender(true); });
@@ -2097,16 +2118,16 @@ function panelPicksBody(photo, lg){
   // the bot challenge: Take Down Timberbot / Take Down Skol Bot
   const bn = BOTNAME[lg], bu = st.find(u => isBot(u.name));
   if (bn){
-    const people = st.filter(u => !isBot(u.name) && u.g), ahead = bu ? people.filter(u => u.w > bu.w) : [];
+    const people = st.filter(u => !isBot(u.name) && u.ranked), ahead = bu ? people.filter(u => u.pct > bu.pct) : [], bp = bu ? Math.round(100 * bu.pct) + '%' : '';
     const msg = !bu || !bu.g ? `${bn} is on the board. Finish ahead of it to take it down.`
-      : ahead.length ? `${bn} has ${bu.w} pts. ${ahead.length === 1 ? '1 player is' : ahead.length + ' players are'} ahead of it: ${ahead.slice(0, 4).map(u => esc(u.name)).join(', ')}${ahead.length > 4 ? '…' : ''}.`
-      : `${bn} leads with ${bu.w} pts. Nobody's ahead of it yet.`;
+      : ahead.length ? `${bn} is at ${bp}. ${ahead.length === 1 ? '1 player is' : ahead.length + ' players are'} ahead of it: ${ahead.slice(0, 4).map(u => esc(u.name)).join(', ')}${ahead.length > 4 ? '…' : ''}.`
+      : `${bn} leads at ${bp}. Nobody's ahead of it yet.`;
     out += `<div class="box tdbox"><h3>TAKE DOWN ${esc(bn.toUpperCase())}</h3><div class="tdmsg">${msg}</div><div class="dim" style="font-size:.75rem;margin-top:.35rem">${esc(bn)} is an AI that researches every game and picks on its own.</div></div>`;
   }
-  out += `<div class="box"><h3>SEASON STANDINGS</h3>` + (st.length ? `<table class="lb"><tr><th></th><th>PLAYER</th><th>PTS</th><th>LAST</th><th>WIN %</th></tr>` +
-    st.map((u, i) => `<tr class="${u.name === PNAME ? 'me' : ''}${isBot(u.name) ? ' bot' : ''}"><td>${rankOf(st, i)}</td><td>${nameHTML(u.name)}</td><td><b>${u.w}</b></td><td>${u.last != null ? '+' + u.last : '–'}</td><td>${u.w + u.l ? Math.round(100 * u.w / (u.w + u.l)) + '%' : '–'}</td></tr>`).join('') + `</table>`
+  out += `<div class="box"><h3>SEASON STANDINGS</h3>` + (st.length ? `<table class="lb"><tr><th></th><th>PLAYER</th><th>WIN %</th><th>PTS</th><th>LAST</th></tr>` +
+    st.map((u, i) => `<tr class="${u.name === PNAME ? 'me' : ''}${isBot(u.name) ? ' bot' : ''}${u.ranked ? '' : ' dim'}"><td>${pickRank(st, i)}</td><td>${nameHTML(u.name)}</td><td><b>${u.w + u.l ? Math.round(100 * u.pct) + '%' : '–'}</b></td><td>${u.w}</td><td>${u.last != null ? '+' + u.last : '–'}</td></tr>`).join('') + `</table>`
     : `<div class="dim">No one is on the board yet.</div>`) +
-    `<div class="dim" style="font-size:.78rem;margin-top:.6rem">1 point per correct pick. Pushes don't count. Picks lock at ${P.start} and everyone's show after.${PNAME ? ` You're on as <b style="color:var(--gold)">${esc(PNAME)}</b>.` : ''}</div></div>`;
+    `<div class="dim" style="font-size:.78rem;margin-top:.6rem">Ranked by win %. ${st.graded >= st.need ? `To be ranked, pick at least ${st.need} of the ${st.graded} graded games.` : `Rankings start once ${st.need} games are graded.`} 1 point per correct pick. Pushes don't count. Picks lock at ${P.start} and everyone's show after.${PNAME ? ` You're on as <b style="color:var(--gold)">${esc(PNAME)}</b>.` : ''}</div></div>`;
   // the team's next game, tap to make picks
   const ti = CFG.mnTeams.findIndex(t => t.path === path && (t.abbr === 'MIN' || ['16','min'].includes(String(t.team).toLowerCase())));
   const nx = ti >= 0 ? teamState(CFG.mnTeams[ti], ti).next : null;
