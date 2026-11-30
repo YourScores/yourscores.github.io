@@ -1531,7 +1531,9 @@ function gradePicks(e, sum, b){
   });
   return r;
 }
-function picksRecord(){
+function picksRecord(lg){
+  // joined: the board's record for this league (same numbers as the standings); otherwise this phone's own picks
+  if (PNAME && lg && Array.isArray(BOARD)){ const u = standings(lg).find(x => x.name === PNAME); if (u) return { w: u.w, l: u.l }; }
   let w = 0, l = 0;
   Object.values(BETS).forEach(b => Object.entries(b.r || {}).forEach(([k, v]) => { if (k.endsWith('Txt')) return; if (v === 'W') w++; else if (v === 'L') l++; }));
   return { w, l };
@@ -1556,7 +1558,7 @@ function picksBox(e, sum, path){
   const made = Object.keys(p).length, total = rows.length;
   const rec = picksRecord();
   const head = pre ? (made ? `${made} of ${total} picked · locks at tipoff` : 'Make your picks · locks at tipoff') : e.state === 'in' ? 'Locked · graded after the final' : r ? `This game: ${Object.entries(r).filter(([k, v]) => !k.endsWith('Txt') && v === 'W').length} of ${made}` : 'No picks made for this game';
-  return `<div class="box picks"><h3>YOUR PICKS</h3><div class="pkhead">${head}${rec.w + rec.l ? `<span>Record ${rec.w}–${rec.l}</span>` : ''}</div>${rows.join('')}${joinPrompt(true)}</div>` + (pre ? boardCount(e.id) : allPicksBox(e.id));
+  return `<div class="box picks"><h3>YOUR PICKS</h3><div class="pkhead">${head}${rec.w + rec.l ? `<span>Season ${rec.w}–${rec.l} · ${Math.round(100 * rec.w / (rec.w + rec.l))}%</span>` : ''}</div>${rows.join('')}${!PNAME && made && pre ? `<div class="pkmsg">These picks are only on this phone. Join the board below so they count.</div>` : ''}${joinPrompt(true)}</div>` + (pre ? boardCount(e.id) : allPicksBox(e.id));
 }
 
 /* ---------------- Rotating questions (games after Nov 26, 2026) ----------------
@@ -1589,6 +1591,20 @@ async function rosterAvgs(teamId){
   } catch(e){ return null; } }));
   return out.filter(p => p && p.gp >= 4 && p.min >= 20);
 }
+// ESPN core API player props (DraftKings, casino 100). Returns { '<athleteId>|PTS': 24.5, ... }, {} if none posted yet.
+const PROPTYPE = { 'Total Points': 'PTS', 'Total Rebounds': 'REB', 'Total Assists': 'AST', 'Total 3-Point Field Goals': '3PM' };
+async function propLines(eid){
+  const out = {}, base = `https://sports.core.api.espn.com/v2/sports/basketball/leagues/nba/events/${eid}/competitions/${eid}/odds/100/propBets?limit=1000`;
+  try {
+    for (let pg = 1, n = 1; pg <= n && pg <= 5; pg++){
+      const r = await fetch(`${base}&page=${pg}`); if (!r.ok) break;
+      const d = await r.json(); n = d.pageCount || 1;
+      (d.items || []).forEach(i => { const k = PROPTYPE[i.type?.name], id = (i.athlete?.$ref || '').match(/athletes\/(\d+)/)?.[1], v = i.current?.target?.value;
+        if (k && id && typeof v === 'number') out[id + '|' + k] = v; });
+    }
+  } catch(err){}
+  return out;
+}
 async function buildQs(e){
   const sum = D.sum[e.id];
   const m = (sum?.odds?.line || '').match(/^([A-Z]{2,4})\s+(-?\d+(?:\.\d+)?)$/);
@@ -1600,9 +1616,11 @@ async function buildQs(e){
   // 2) a Wolves rotation player and a stat he's known for (points twice as likely)
   const c2 = [];
   mp.filter(p => p.min >= 24).forEach(p => Object.keys(PST).forEach(k => { if (p[k] >= PST[k].min) c2.push({ p, k }); if (k === 'PTS' && p.PTS >= 10) c2.push({ p, k }); }));
-  const q2 = c2.length ? pick(c2) : null;
-  if (q2){ const bl = await blendLine('nba', q2.p.id, q2.k, q2.p[q2.k]);
-    qs.push({ k: 'q2', t: 'pstat', team: 'MIN', id: q2.p.id, who: q2.p.who, stat: q2.k, avg: r1(q2.p[q2.k]), l5: bl.l5, line: bl.line }); }
+  // when the sportsbook has posted player props, only ask about players/stats with a real line, and use that line
+  const props = await propLines(e.id), c2b = c2.filter(x => props[x.p.id + '|' + x.k] != null);
+  const q2 = (c2b.length ? c2b : c2).length ? pick(c2b.length ? c2b : c2) : null;
+  if (q2){ const bl = await blendLine('nba', q2.p.id, q2.k, q2.p[q2.k]), bk = props[q2.p.id + '|' + q2.k];
+    qs.push({ k: 'q2', t: 'pstat', team: 'MIN', id: q2.p.id, who: q2.p.who, stat: q2.k, avg: r1(q2.p[q2.k]), l5: bl.l5, line: bk ?? bl.line, ...(bk != null ? { src: 'book' } : {}) }); }
   const st = Object.fromEntries((sum.stats || []).map(x => [x.abbr, x.s])), pre = (a, k) => parseFloat(st[a]?.[TST[k].pre]);
   // 3) head-to-head: two rotation players with similar numbers, or the two teams in a stat they're close in
   const pairs = [];
@@ -1896,10 +1914,10 @@ function picksBoxQ(e, sum){
     const note = r?.[q.k + 'Txt'] || [qNote(q), ht].filter(Boolean).join(' · ');
     return `<div class="pkrow"><div class="pkn">${qName(q)}${note ? `<small>${esc(note)}</small>` : ''}</div><div class="pkbs">${a}${bb}</div>${mark(q.k)}</div>`;
   });
-  const made = Object.keys(p).length, rec = picksRecord();
+  const made = Object.keys(p).length, rec = picksRecord(PICKTEAMS[e.lg]?.lg);
   const st0 = PICKTEAMS[e.lg]?.start || 'tipoff';
   const head = pre ? (made ? `${made} of ${qs.length} picked · locks at ${st0}` : `Make your picks · locks at ${st0}`) : e.state === 'in' ? 'Locked · graded after the final' : r ? `This game: ${Object.entries(r).filter(([k, v]) => !k.endsWith('Txt') && v === 'W').length} of ${made}` : 'No picks made for this game';
-  return `<div class="box picks"><h3>YOUR PICKS</h3><div class="pkhead">${head}${rec.w + rec.l ? `<span>Record ${rec.w}–${rec.l}</span>` : ''}</div>${rows.join('')}${joinPrompt(true)}</div>` + (pre ? boardCount(e.id) : allPicksBox(e.id));
+  return `<div class="box picks"><h3>YOUR PICKS</h3><div class="pkhead">${head}${rec.w + rec.l ? `<span>Season ${rec.w}–${rec.l} · ${Math.round(100 * rec.w / (rec.w + rec.l))}%</span>` : ''}</div>${rows.join('')}${!PNAME && made && pre ? `<div class="pkmsg">These picks are only on this phone. Join the board below so they count.</div>` : ''}${joinPrompt(true)}</div>` + (pre ? boardCount(e.id) : allPicksBox(e.id));
 }
 
 /* ---------------- Wolves picks board (shared, Supabase) ----------------
@@ -1939,6 +1957,7 @@ async function pullMine(){
 async function joinBoard(raw){
   const name = (raw || '').trim().replace(/\s+/g, ' ').slice(0, 20);
   if (name.length < 2){ JOIN.msg = 'Use at least 2 letters.'; return mobileRender(true, true); }
+  if (/\(ai\)|\bbot\b/i.test(name)){ JOIN.msg = "That name is saved for the AI players. Try another."; return mobileRender(true, true); }
   let use = name;
   if (JOIN.confirm !== name.toLowerCase()){
     try {
@@ -1997,7 +2016,11 @@ function standings(lg){
     u.g++; Object.entries(g).forEach(([k, v]) => { if (k.endsWith('Txt')) return; if (v === 'W') u.w++; else if (v === 'L') u.l++; else if (v === 'P') u.p++; });
     if (r.game_id === lastId) u.last = Object.entries(g).filter(([k, v]) => !k.endsWith('Txt') && v === 'W').length;
   });
-  return Object.values(by).sort((a, b) => b.w - a.w || (b.w / (b.w + b.l || 1)) - (a.w / (a.w + a.l || 1)) || a.l - b.l || a.name.localeCompare(b.name));
+  // ranked by win %; to be ranked you need picks on a quarter of the graded games (minimum 3)
+  const graded = new Set(rowsL.filter(r => FINALS[r.game_id]).map(r => r.game_id)).size, need = Math.max(3, Math.ceil(graded / 4));
+  const out = Object.values(by).map(u => Object.assign(u, { pct: u.w + u.l ? u.w / (u.w + u.l) : 0, ranked: u.g >= need }))
+    .sort((a, b) => b.ranked - a.ranked || b.pct - a.pct || b.w - a.w || a.l - b.l || a.name.localeCompare(b.name));
+  return Object.assign(out, { need, graded });
 }
 function pickLabel(k, v, L, teams){
   if (L.qs){ const q = L.qs.find(x => x.k === k); return q ? `${qShort(q)}: ${(qOpts(q).find(o => o[0] === v) || [, ''])[1]}` : ''; }
@@ -2066,8 +2089,9 @@ function panelPicks(){
   const photo = PKLG === 'nba' && PICKS_PHOTO ? `<img class="wphoto" src="${PICKS_PHOTO}" alt="">` : '';
   return `<div class="wpg ${PKLG === 'nfl' ? 'vk' : ''}">${sw}<div class="wban">${logoImg(P.logo)}<div><b>${P.up} PICKS</b><small>Pick 'em before ${P.start} · 1 point per correct pick</small></div></div>${panelPicksBody(photo, PKLG)}</div>`;
 }
-// tied players share a rank (T1 for a tie at the top)
-function rankOf(st, i){ const same = u => u.w === st[i].w && u.l === st[i].l; const first = st.findIndex(same); return (st.filter(same).length > 1 ? 'T' : '') + (first + 1); }
+// tied players share a rank (T1 for a tie at the top); unranked players (too few games picked) show a dash
+// named pickRank, not rankOf: the wrestling code already has a rankOf(name) and the later one was overwriting it
+function pickRank(st, i){ if (!st[i].ranked) return '–'; const same = u => u.ranked && u.pct === st[i].pct; const first = st.findIndex(same); return (st.filter(same).length > 1 ? 'T' : '') + (first + 1); }
 function panelPicksBody(photo, lg){
   const P = PICKTEAMS[LGPATH[lg]], path = LGPATH[lg];
   if (!BOARD && !BOARDING) loadBoard().then(() => { if (mTab === 'pk' && !mDetail) mobileRender(true); });
@@ -2091,27 +2115,36 @@ function panelPicksBody(photo, lg){
     const date = gd ? fmt(new Date(gd), { weekday: 'short', month: 'short', day: 'numeric' }) : '';
     return allPicksBox(id, `<h3 style="margin-bottom:.1rem">${head}</h3><div class="dim" style="font-size:.78rem;margin-bottom:.5rem">${FINALS[id] ? 'Pick results' : 'Picks'}${date ? ' · ' + date : ''}</div>`);
   };
+  // 0) the next game: what you still need to do, first
+  const ti = CFG.mnTeams.findIndex(t => t.path === path && (t.abbr === 'MIN' || ['16','min'].includes(String(t.team).toLowerCase())));
+  const nx = ti >= 0 ? teamState(CFG.mnTeams[ti], ti).next : null;
+  let remShown = false;
+  if (nx && nx.state === 'pre'){ const ev = findEvent(nx.id) || nx, mine = BETS[ev.id], made = Object.keys(mine?.p || {}).length;
+    const tot = mine?.lines?.qs?.length || (Array.isArray(QS[ev.id]) ? QS[ev.id].length : 0);
+    const status = made ? (tot && made < tot ? `<b style="color:var(--gold)">${made} of ${tot} picked</b> · finish before ${P.start}` : `<b style="color:var(--neonG)">You're in</b> · change picks until ${P.start}`)
+      : `<b style="color:var(--gold)">Not picked yet</b> · locks at ${P.start}`;
+    const rl = REM === true ? '' : remindLine(); remShown = !!rl;
+    out += `<div class="box"><h3>NEXT GAME</h3><div class="wl" style="margin:0"><div class="wli" data-gid="${ev.id}" data-path="${path}"><span class="wk"><span class="chip">${made ? 'EDIT' : 'PICK'}</span></span><b>${esc(ev.teams[0].abbr)} @ ${esc(ev.teams[1].abbr)}</b><span class="wr">${whenText(ev.date)}</span><i>›</i></div></div>
+      <div style="font-size:.82rem;margin-top:.5rem">${status}</div>${boardCount(ev.id).replace('margin:-.4rem 0 1rem', 'margin:.2rem 0 0')}${rl ? `<div style="margin-top:.6rem;border-top:1px solid var(--line);padding-top:.55rem">${rl}</div>` : ''}</div>`; }
   // 1) the game that just finished (or is on now), with everyone's results
   if (started[0]) out += gameBlock(started[0], true);
   // 2) season standings
   // the bot challenge: Take Down Timberbot / Take Down Skol Bot
   const bn = BOTNAME[lg], bu = st.find(u => isBot(u.name));
   if (bn){
-    const people = st.filter(u => !isBot(u.name) && u.g), ahead = bu ? people.filter(u => u.w > bu.w) : [];
+    const people = st.filter(u => !isBot(u.name) && u.ranked), ahead = bu ? people.filter(u => u.pct > bu.pct) : [], bp = bu ? Math.round(100 * bu.pct) + '%' : '';
     const msg = !bu || !bu.g ? `${bn} is on the board. Finish ahead of it to take it down.`
-      : ahead.length ? `${bn} has ${bu.w} pts. ${ahead.length === 1 ? '1 player is' : ahead.length + ' players are'} ahead of it: ${ahead.slice(0, 4).map(u => esc(u.name)).join(', ')}${ahead.length > 4 ? '…' : ''}.`
-      : `${bn} leads with ${bu.w} pts. Nobody's ahead of it yet.`;
+      : !bu.ranked ? `${bn} is at ${bp} over ${bu.g} game${bu.g === 1 ? '' : 's'}. It gets ranked after ${st.need} games, same as everyone.`
+      : ahead.length ? `${bn} is at ${bp}. ${ahead.length === 1 ? '1 player is' : ahead.length + ' players are'} ahead of it: ${ahead.slice(0, 4).map(u => esc(u.name)).join(', ')}${ahead.length > 4 ? '…' : ''}.`
+      : `${bn} leads at ${bp}. Nobody's ahead of it yet.`;
     out += `<div class="box tdbox"><h3>TAKE DOWN ${esc(bn.toUpperCase())}</h3><div class="tdmsg">${msg}</div><div class="dim" style="font-size:.75rem;margin-top:.35rem">${esc(bn)} is an AI that researches every game and picks on its own.</div></div>`;
   }
-  out += `<div class="box"><h3>SEASON STANDINGS</h3>` + (st.length ? `<table class="lb"><tr><th></th><th>PLAYER</th><th>PTS</th><th>LAST</th><th>WIN %</th></tr>` +
-    st.map((u, i) => `<tr class="${u.name === PNAME ? 'me' : ''}${isBot(u.name) ? ' bot' : ''}"><td>${rankOf(st, i)}</td><td>${nameHTML(u.name)}</td><td><b>${u.w}</b></td><td>${u.last != null ? '+' + u.last : '–'}</td><td>${u.w + u.l ? Math.round(100 * u.w / (u.w + u.l)) + '%' : '–'}</td></tr>`).join('') + `</table>`
+  out += `<div class="box"><h3>SEASON STANDINGS</h3>` + (st.length ? `<table class="lb"><tr><th></th><th>PLAYER</th><th>WIN %</th><th>PTS</th><th>LAST</th></tr>` +
+    st.map((u, i) => `<tr class="${u.name === PNAME ? 'me' : ''}${isBot(u.name) ? ' bot' : ''}${u.ranked ? '' : ' dim'}"><td>${pickRank(st, i)}</td><td>${nameHTML(u.name)}</td><td><b>${u.w + u.l ? Math.round(100 * u.pct) + '%' : '–'}</b></td><td>${u.w}</td><td>${u.last != null ? '+' + u.last : '–'}</td></tr>`).join('') + `</table>`
     : `<div class="dim">No one is on the board yet.</div>`) +
-    `<div class="dim" style="font-size:.78rem;margin-top:.6rem">1 point per correct pick. Pushes don't count. Picks lock at ${P.start} and everyone's show after.${PNAME ? ` You're on as <b style="color:var(--gold)">${esc(PNAME)}</b>.` : ''}</div></div>`;
-  // the team's next game, tap to make picks
-  const ti = CFG.mnTeams.findIndex(t => t.path === path && (t.abbr === 'MIN' || ['16','min'].includes(String(t.team).toLowerCase())));
-  const nx = ti >= 0 ? teamState(CFG.mnTeams[ti], ti).next : null;
-  if (nx && nx.state === 'pre'){ const ev = findEvent(nx.id) || nx;
-    out += `<div class="wl" style="margin-bottom:1rem"><div class="wli" data-gid="${ev.id}" data-path="${path}"><span class="wk"><span class="chip">UPCOMING</span></span><b>${esc(ev.teams[0].abbr)} @ ${esc(ev.teams[1].abbr)}</b><span class="wr">${whenText(ev.date)}</span><i>›</i></div></div>` + boardCount(ev.id); }
+    `<div class="dim" style="font-size:.78rem;margin-top:.6rem">Ranked by win %. ${st.graded >= st.need ? `To be ranked, pick at least ${st.need} of the ${st.graded} graded games.` : `Rankings start once ${st.need} games are graded.`} 1 point per correct pick. Pushes don't count. Picks lock at ${P.start} and everyone's show after.${PNAME ? ` You're on as <b style="color:var(--gold)">${esc(PNAME)}</b>.` : ''}</div></div>`;
+  // reminders: offered in the Next Game box; once on (or with no game coming), a quiet line down here to turn them off
+  if (!remShown){ const rl = remindLine(); if (rl) out += `<div class="box">${rl}</div>`; }
   // 3) the photo (older games' results stay on each game's page)
   out += photo || '';
   return out;
@@ -2248,6 +2281,10 @@ const tabsList = () => [['mn', IS_DEFAULT ? 'Minnesota' : 'My Teams'],
   ...(WRES ? [['wr','Wrestling']] : []), ...(hasAnyPick() ? [['pk','Picks']] : []), ['news','News']];
 let mTab = 'mn', mDetail = null, mPick = false;
 try { mTab = localStorage.getItem('gsTab') || 'mn'; } catch(e){}
+// a pick reminder opens ?tab=pk&lg=nba; take it, then tidy the address
+try { const u = new URLSearchParams(location.search), ut = u.get('tab'), ul = u.get('lg');
+  if (ut){ mTab = ut; if (ul === 'nba' || ul === 'nfl'){ PKLG = ul; try { localStorage.setItem('ysPkLg', ul); } catch(e){} }
+    u.delete('tab'); u.delete('lg'); history.replaceState(history.state, '', location.pathname + (u.toString() ? '?' + u : '') + location.hash); } } catch(e){}
 function refreshView(){ if (PHONE) mobileRender(true); else rerenderSoft(); }
 
 function kindLabel(g){
@@ -2450,6 +2487,51 @@ async function doInstall(){
 }
 if (PHONE && 'serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 
+/* ---------------- pick reminders (web push) ----------------
+   A player turns reminders on in the Picks tab; their phone's push address is saved by the Supabase
+   'remind' function. A few hours before a game, anyone who hasn't picked gets one notification.
+   iPhone allows this only in the home-screen app. Turning it off removes the address. */
+const PUSHFN = 'https://vkwqmnwdzqfmgeelomek.supabase.co/functions/v1/remind';
+const pushOK = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+let REM = null, REMMSG = '', REMBUSY = false;
+const b64u = s => { const p = '='.repeat((4 - s.length % 4) % 4), b = atob((s + p).replace(/-/g, '+').replace(/_/g, '/')); return Uint8Array.from(b, c => c.charCodeAt(0)); };
+const pushPost = body => fetch(PUSHFN, { method: 'POST', headers: { 'Content-Type': 'application/json', apikey: SBK }, body: JSON.stringify(body) }).then(r => r.json());
+async function remSync(){
+  if (!PHONE || !pushOK()) return (REM = false);
+  try { const reg = await navigator.serviceWorker.ready, s = await reg.pushManager.getSubscription();
+    REM = !!s && Notification.permission === 'granted';
+    // keep the saved name and boards current (once per visit)
+    if (REM && PNAME) pushPost({ action: 'sub', user: PNAME, lgs: pickLgs(), sub: s.toJSON() }).catch(() => {});
+  } catch(e){ REM = false; }
+  return REM;
+}
+async function remindOn(){
+  REMMSG = '';
+  const perm = await Notification.requestPermission();
+  if (perm !== 'granted'){ REMMSG = perm === 'denied' ? 'Notifications are blocked for YourScores. Turn them on in your phone settings, then try again.' : ''; return; }
+  const { key } = await fetch(PUSHFN + '?key=1', { headers: { apikey: SBK } }).then(r => r.json());
+  const reg = await navigator.serviceWorker.ready;
+  const s = await reg.pushManager.getSubscription() || await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64u(key) });
+  const r = await pushPost({ action: 'sub', user: PNAME, lgs: pickLgs(), sub: s.toJSON() });
+  if (r.ok){ REM = true; REMMSG = "Reminders on. You'll get one a few hours before game time if you haven't picked."; }
+  else REMMSG = "Couldn't turn reminders on. Try again in a minute.";
+}
+async function remindOff(){
+  REMMSG = '';
+  const reg = await navigator.serviceWorker.ready, s = await reg.pushManager.getSubscription();
+  if (s){ await pushPost({ action: 'unsub', endpoint: s.endpoint }).catch(() => {}); await s.unsubscribe().catch(() => {}); }
+  REM = false; REMMSG = 'Reminders off.';
+}
+function remindLine(){
+  if (!PHONE || !PNAME) return '';
+  const msg = REMMSG ? `<div class="dim" style="font-size:.75rem;margin-top:.35rem">${esc(REMMSG)}</div>` : '';
+  if (!pushOK()) return IS_IOS && !installed() ? `<div class="dim" style="font-size:.78rem">Want a reminder before games? On iPhone that works from the home-screen app: add YourScores to your home screen, open it from there, and turn reminders on.</div>` : '';
+  if (REM === null){ remSync().then(() => { if (mTab === 'pk' && !mDetail) mobileRender(true); }); return ''; }
+  const btn = `<button class="revbtn" data-remind="${REM ? 'off' : 'on'}"${REMBUSY ? ' disabled' : ''} style="flex:none">${REMBUSY ? '…' : REM ? 'Turn off' : 'Remind me'}</button>`;
+  const txt = REM ? 'Pick reminders are on for this phone.' : "Get a reminder a few hours before game time if you haven't picked.";
+  return `<div style="display:flex;align-items:center;gap:.6rem"><div style="flex:1;font-size:.8rem">${txt}</div>${btn}</div>${msg}`;
+}
+
 function mobileContent(){
   if (mDetail){
     const e = findEvent(mDetail.id) || mDetail.e;
@@ -2512,8 +2594,13 @@ function closeGame(){ mDetail = null; mobileRender(); }
 window.addEventListener('popstate', () => { if (mDetail) closeGame(); });
 document.addEventListener('click', ev => {
   if (!PHONE) return;
-  const t = ev.target.closest('[data-pklg2],[data-sos],[data-sosn],[data-bxs],[data-join],[data-joinno],[data-bet],[data-install],[data-installx],[data-pick],[data-pkdone],[data-pklg],[data-pkt],[data-pkrm],[data-pkshare],[data-pkmn],[data-shield],[data-reveal],[data-tab],[data-back],[data-gid],[data-mn]');
+  const t = ev.target.closest('[data-remind],[data-pklg2],[data-sos],[data-sosn],[data-bxs],[data-join],[data-joinno],[data-bet],[data-install],[data-installx],[data-pick],[data-pkdone],[data-pklg],[data-pkt],[data-pkrm],[data-pkshare],[data-pkmn],[data-shield],[data-reveal],[data-tab],[data-back],[data-gid],[data-mn]');
   if (!t) return;
+  if (t.dataset.remind){
+    if (REMBUSY) return; REMBUSY = true; mobileRender(true);
+    (t.dataset.remind === 'on' ? remindOn() : remindOff()).catch(() => { REMMSG = "Something went wrong. Try again in a minute."; })
+      .finally(() => { REMBUSY = false; mobileRender(true); });
+    return; }
   if (t.dataset.bet){
     const [id, k, v] = t.dataset.bet.split('|');
     const e = (mDetail && mDetail.id === id && mDetail.e) || findEvent(id);
