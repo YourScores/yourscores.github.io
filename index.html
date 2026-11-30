@@ -1531,7 +1531,9 @@ function gradePicks(e, sum, b){
   });
   return r;
 }
-function picksRecord(){
+function picksRecord(lg){
+  // joined: the board's record for this league (same numbers as the standings); otherwise this phone's own picks
+  if (PNAME && lg && Array.isArray(BOARD)){ const u = standings(lg).find(x => x.name === PNAME); if (u) return { w: u.w, l: u.l }; }
   let w = 0, l = 0;
   Object.values(BETS).forEach(b => Object.entries(b.r || {}).forEach(([k, v]) => { if (k.endsWith('Txt')) return; if (v === 'W') w++; else if (v === 'L') l++; }));
   return { w, l };
@@ -1556,7 +1558,7 @@ function picksBox(e, sum, path){
   const made = Object.keys(p).length, total = rows.length;
   const rec = picksRecord();
   const head = pre ? (made ? `${made} of ${total} picked · locks at tipoff` : 'Make your picks · locks at tipoff') : e.state === 'in' ? 'Locked · graded after the final' : r ? `This game: ${Object.entries(r).filter(([k, v]) => !k.endsWith('Txt') && v === 'W').length} of ${made}` : 'No picks made for this game';
-  return `<div class="box picks"><h3>YOUR PICKS</h3><div class="pkhead">${head}${rec.w + rec.l ? `<span>Record ${rec.w}–${rec.l}</span>` : ''}</div>${rows.join('')}${joinPrompt(true)}</div>` + (pre ? boardCount(e.id) : allPicksBox(e.id));
+  return `<div class="box picks"><h3>YOUR PICKS</h3><div class="pkhead">${head}${rec.w + rec.l ? `<span>Season ${rec.w}–${rec.l} · ${Math.round(100 * rec.w / (rec.w + rec.l))}%</span>` : ''}</div>${rows.join('')}${!PNAME && made && pre ? `<div class="pkmsg">These picks are only on this phone. Join the board below so they count.</div>` : ''}${joinPrompt(true)}</div>` + (pre ? boardCount(e.id) : allPicksBox(e.id));
 }
 
 /* ---------------- Rotating questions (games after Nov 26, 2026) ----------------
@@ -1912,10 +1914,10 @@ function picksBoxQ(e, sum){
     const note = r?.[q.k + 'Txt'] || [qNote(q), ht].filter(Boolean).join(' · ');
     return `<div class="pkrow"><div class="pkn">${qName(q)}${note ? `<small>${esc(note)}</small>` : ''}</div><div class="pkbs">${a}${bb}</div>${mark(q.k)}</div>`;
   });
-  const made = Object.keys(p).length, rec = picksRecord();
+  const made = Object.keys(p).length, rec = picksRecord(PICKTEAMS[e.lg]?.lg);
   const st0 = PICKTEAMS[e.lg]?.start || 'tipoff';
   const head = pre ? (made ? `${made} of ${qs.length} picked · locks at ${st0}` : `Make your picks · locks at ${st0}`) : e.state === 'in' ? 'Locked · graded after the final' : r ? `This game: ${Object.entries(r).filter(([k, v]) => !k.endsWith('Txt') && v === 'W').length} of ${made}` : 'No picks made for this game';
-  return `<div class="box picks"><h3>YOUR PICKS</h3><div class="pkhead">${head}${rec.w + rec.l ? `<span>Record ${rec.w}–${rec.l}</span>` : ''}</div>${rows.join('')}${joinPrompt(true)}</div>` + (pre ? boardCount(e.id) : allPicksBox(e.id));
+  return `<div class="box picks"><h3>YOUR PICKS</h3><div class="pkhead">${head}${rec.w + rec.l ? `<span>Season ${rec.w}–${rec.l} · ${Math.round(100 * rec.w / (rec.w + rec.l))}%</span>` : ''}</div>${rows.join('')}${!PNAME && made && pre ? `<div class="pkmsg">These picks are only on this phone. Join the board below so they count.</div>` : ''}${joinPrompt(true)}</div>` + (pre ? boardCount(e.id) : allPicksBox(e.id));
 }
 
 /* ---------------- Wolves picks board (shared, Supabase) ----------------
@@ -1955,6 +1957,7 @@ async function pullMine(){
 async function joinBoard(raw){
   const name = (raw || '').trim().replace(/\s+/g, ' ').slice(0, 20);
   if (name.length < 2){ JOIN.msg = 'Use at least 2 letters.'; return mobileRender(true, true); }
+  if (/\(ai\)|\bbot\b/i.test(name)){ JOIN.msg = "That name is saved for the AI players. Try another."; return mobileRender(true, true); }
   let use = name;
   if (JOIN.confirm !== name.toLowerCase()){
     try {
@@ -2089,6 +2092,7 @@ function panelPicks(){
 // tied players share a rank (T1 for a tie at the top); unranked players (too few games picked) show a dash
 // named pickRank, not rankOf: the wrestling code already has a rankOf(name) and the later one was overwriting it
 function pickRank(st, i){ if (!st[i].ranked) return '–'; const same = u => u.ranked && u.pct === st[i].pct; const first = st.findIndex(same); return (st.filter(same).length > 1 ? 'T' : '') + (first + 1); }
+const NXQ = {};   // next game id -> number of questions saved (0 = not out yet)
 function panelPicksBody(photo, lg){
   const P = PICKTEAMS[LGPATH[lg]], path = LGPATH[lg];
   if (!BOARD && !BOARDING) loadBoard().then(() => { if (mTab === 'pk' && !mDetail) mobileRender(true); });
@@ -2112,6 +2116,20 @@ function panelPicksBody(photo, lg){
     const date = gd ? fmt(new Date(gd), { weekday: 'short', month: 'short', day: 'numeric' }) : '';
     return allPicksBox(id, `<h3 style="margin-bottom:.1rem">${head}</h3><div class="dim" style="font-size:.78rem;margin-bottom:.5rem">${FINALS[id] ? 'Pick results' : 'Picks'}${date ? ' · ' + date : ''}</div>`);
   };
+  // 0) the next game: what you still need to do, first
+  const ti = CFG.mnTeams.findIndex(t => t.path === path && (t.abbr === 'MIN' || ['16','min'].includes(String(t.team).toLowerCase())));
+  const nx = ti >= 0 ? teamState(CFG.mnTeams[ti], ti).next : null;
+  let remShown = false;
+  if (nx && nx.state === 'pre'){ const ev = findEvent(nx.id) || nx, mine = BETS[ev.id], made = Object.keys(mine?.p || {}).length;
+    const tot = mine?.lines?.qs?.length || (Array.isArray(QS[ev.id]) ? QS[ev.id].length : 0);
+    // are the questions out yet? one quick read per visit (no building from here)
+    if (!tot && !(ev.id in NXQ)){ NXQ[ev.id] = null; qsRead(ev.id).then(r => { NXQ[ev.id] = Array.isArray(r?.[0]?.qs) ? r[0].qs.length : 0; if (mTab === 'pk' && !mDetail) mobileRender(true); }).catch(() => {}); }
+    const qn = tot || NXQ[ev.id] || 0, notYet = !made && !qn && NXQ[ev.id] === 0;
+    const status = notYet ? `<span class="dim">${path === 'football/nfl' ? `Questions post ${fmt(new Date(new Date(ev.date) - 48 * 3600e3), { weekday: 'long', hour: 'numeric', minute: '2-digit' })}, two days before kickoff.` : 'Questions post once the spread is out, usually the day before.'}</span>` : made ? (qn && made < qn ? `<b style="color:var(--gold)">${made} of ${qn} picked</b> · finish before ${P.start}` : `<b style="color:var(--neonG)">You're in</b> · change picks until ${P.start}`)
+      : `<b style="color:var(--gold)">Not picked yet</b> · locks at ${P.start}`;
+    const rl = REM === true ? '' : remindLine(); remShown = !!rl;
+    out += `<div class="box"><h3>NEXT GAME</h3><div class="wl" style="margin:0"><div class="wli" data-gid="${ev.id}" data-path="${path}"><span class="wk"><span class="chip">${made ? 'EDIT' : 'PICK'}</span></span><b>${esc(ev.teams[0].abbr)} @ ${esc(ev.teams[1].abbr)}</b><span class="wr">${whenText(ev.date)}</span><i>›</i></div></div>
+      <div style="font-size:.82rem;margin-top:.5rem">${status}</div>${boardCount(ev.id).replace('margin:-.4rem 0 1rem', 'margin:.2rem 0 0')}${rl ? `<div style="margin-top:.6rem;border-top:1px solid var(--line);padding-top:.55rem">${rl}</div>` : ''}</div>`; }
   // 1) the game that just finished (or is on now), with everyone's results
   if (started[0]) out += gameBlock(started[0], true);
   // 2) season standings
@@ -2120,6 +2138,7 @@ function panelPicksBody(photo, lg){
   if (bn){
     const people = st.filter(u => !isBot(u.name) && u.ranked), ahead = bu ? people.filter(u => u.pct > bu.pct) : [], bp = bu ? Math.round(100 * bu.pct) + '%' : '';
     const msg = !bu || !bu.g ? `${bn} is on the board. Finish ahead of it to take it down.`
+      : !bu.ranked ? `${bn} is at ${bp} over ${bu.g} game${bu.g === 1 ? '' : 's'}.${st.graded >= st.need ? ` It gets ranked after ${st.need} games, same as everyone.` : ''}`
       : ahead.length ? `${bn} is at ${bp}. ${ahead.length === 1 ? '1 player is' : ahead.length + ' players are'} ahead of it: ${ahead.slice(0, 4).map(u => esc(u.name)).join(', ')}${ahead.length > 4 ? '…' : ''}.`
       : `${bn} leads at ${bp}. Nobody's ahead of it yet.`;
     out += `<div class="box tdbox"><h3>TAKE DOWN ${esc(bn.toUpperCase())}</h3><div class="tdmsg">${msg}</div><div class="dim" style="font-size:.75rem;margin-top:.35rem">${esc(bn)} is an AI that researches every game and picks on its own.</div></div>`;
@@ -2128,12 +2147,8 @@ function panelPicksBody(photo, lg){
     st.map((u, i) => `<tr class="${u.name === PNAME ? 'me' : ''}${isBot(u.name) ? ' bot' : ''}${u.ranked ? '' : ' dim'}"><td>${pickRank(st, i)}</td><td>${nameHTML(u.name)}</td><td><b>${u.w + u.l ? Math.round(100 * u.pct) + '%' : '–'}</b></td><td>${u.w}</td><td>${u.last != null ? '+' + u.last : '–'}</td></tr>`).join('') + `</table>`
     : `<div class="dim">No one is on the board yet.</div>`) +
     `<div class="dim" style="font-size:.78rem;margin-top:.6rem">Ranked by win %. ${st.graded >= st.need ? `To be ranked, pick at least ${st.need} of the ${st.graded} graded games.` : `Rankings start once ${st.need} games are graded.`} 1 point per correct pick. Pushes don't count. Picks lock at ${P.start} and everyone's show after.${PNAME ? ` You're on as <b style="color:var(--gold)">${esc(PNAME)}</b>.` : ''}</div></div>`;
-  out += remindBox();
-  // the team's next game, tap to make picks
-  const ti = CFG.mnTeams.findIndex(t => t.path === path && (t.abbr === 'MIN' || ['16','min'].includes(String(t.team).toLowerCase())));
-  const nx = ti >= 0 ? teamState(CFG.mnTeams[ti], ti).next : null;
-  if (nx && nx.state === 'pre'){ const ev = findEvent(nx.id) || nx;
-    out += `<div class="wl" style="margin-bottom:1rem"><div class="wli" data-gid="${ev.id}" data-path="${path}"><span class="wk"><span class="chip">UPCOMING</span></span><b>${esc(ev.teams[0].abbr)} @ ${esc(ev.teams[1].abbr)}</b><span class="wr">${whenText(ev.date)}</span><i>›</i></div></div>` + boardCount(ev.id); }
+  // reminders: offered in the Next Game box; once on (or with no game coming), a quiet line down here to turn them off
+  if (!remShown){ const rl = remindLine(); if (rl) out += `<div class="box">${rl}</div>`; }
   // 3) the photo (older games' results stay on each game's page)
   out += photo || '';
   return out;
@@ -2511,14 +2526,14 @@ async function remindOff(){
   if (s){ await pushPost({ action: 'unsub', endpoint: s.endpoint }).catch(() => {}); await s.unsubscribe().catch(() => {}); }
   REM = false; REMMSG = 'Reminders off.';
 }
-function remindBox(){
+function remindLine(){
   if (!PHONE || !PNAME) return '';
-  let body;
-  if (!pushOK()) body = IS_IOS && !installed() ? `<div class="dim" style="font-size:.8rem">On iPhone, reminders work in the home-screen app. Add YourScores to your home screen, open it from there, and turn them on here.</div>` : '';
-  else if (REM === null){ remSync().then(() => { if (mTab === 'pk' && !mDetail) mobileRender(true); }); body = `<div class="dim" style="font-size:.8rem">Checking…</div>`; }
-  else body = `<div style="display:flex;align-items:center;gap:.6rem"><div style="flex:1;font-size:.82rem">${REM ? 'On for this phone.' : "Get a nudge a few hours before game time if you haven't picked."}</div><button class="revbtn" data-remind="${REM ? 'off' : 'on'}"${REMBUSY ? ' disabled' : ''}>${REMBUSY ? '…' : REM ? 'Turn off' : 'Turn on'}</button></div>`;
-  if (!body) return '';
-  return `<div class="box"><h3>PICK REMINDERS</h3>${body}${REMMSG ? `<div class="dim" style="font-size:.75rem;margin-top:.4rem">${esc(REMMSG)}</div>` : ''}</div>`;
+  const msg = REMMSG ? `<div class="dim" style="font-size:.75rem;margin-top:.35rem">${esc(REMMSG)}</div>` : '';
+  if (!pushOK()) return IS_IOS && !installed() ? `<div class="dim" style="font-size:.78rem">Want a reminder before games? On iPhone that works from the home-screen app: add YourScores to your home screen, open it from there, and turn reminders on.</div>` : '';
+  if (REM === null){ remSync().then(() => { if (mTab === 'pk' && !mDetail) mobileRender(true); }); return ''; }
+  const btn = `<button class="revbtn" data-remind="${REM ? 'off' : 'on'}"${REMBUSY ? ' disabled' : ''} style="flex:none">${REMBUSY ? '…' : REM ? 'Turn off' : 'Remind me'}</button>`;
+  const txt = REM ? 'Pick reminders are on for this phone.' : "Get a reminder a few hours before game time if you haven't picked.";
+  return `<div style="display:flex;align-items:center;gap:.6rem"><div style="flex:1;font-size:.8rem">${txt}</div>${btn}</div>${msg}`;
 }
 
 function mobileContent(){
