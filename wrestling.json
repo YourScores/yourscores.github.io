@@ -142,14 +142,14 @@
    "opp": "vs SIUE",
    "site": "Maturi Pavilion",
    "tv": "B1G+",
-   "result": ""
+   "result": "W 31-10"
   },
   {
    "date": "2026-12-12",
    "time": null,
    "opp": "National Duals Invitational",
    "site": "Tulsa, OK",
-   "tv": "",
+   "tv": "FloWrestling",
    "result": ""
   },
   {
@@ -241,6 +241,6 @@
    "result": ""
   }
  ],
- "updatedAt": "2026-11-24T20:40:01.893Z",
+ "updatedAt": "2026-12-02T13:53:23.795Z",
  "errors": []
 }
