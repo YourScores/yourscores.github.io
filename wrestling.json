@@ -146,8 +146,16 @@
   },
   {
    "date": "2026-12-12",
-   "time": null,
-   "opp": "National Duals Invitational",
+   "time": "09:00",
+   "opp": "Iowa State",
+   "site": "Tulsa, OK",
+   "tv": "FloWrestling",
+   "result": ""
+  },
+  {
+   "date": "2026-12-12",
+   "time": "15:00",
+   "opp": "North Carolina or Missouri",
    "site": "Tulsa, OK",
    "tv": "FloWrestling",
    "result": ""
@@ -241,6 +249,6 @@
    "result": ""
   }
  ],
- "updatedAt": "2026-12-02T13:53:23.795Z",
+ "updatedAt": "2026-12-03T16:35:06.863Z",
  "errors": []
 }
