@@ -1246,16 +1246,16 @@ function panelNFLStand(){
   if (!D.nflStand) return { title:'NFL Standings', html:'<div class="empty">Standings unavailable</div>' };
   const hg = hiddenGames('football/nfl');
   if (hg.length) return { title:'NFL Standings', html: hiddenBox(hg[0], 'Standings hidden until you reveal this game') };
-  const tgt = PHONE ? rtpTarget() : null;   // Road to the Playoffs goes under this division (phone only)
+  const tgts = PHONE ? rtpTargets() : [];   // Road to the Playoffs goes under each division you follow a team in (phone only)
   const box = dv => `<div class="div"><h3>${esc(dv.name.toUpperCase())}</h3><table class="tnum">
     <tr><th>Team</th><th>W-L${dv.rows.some(r=>r.t)?'-T':''}</th><th>Diff</th><th>Strk</th></tr>
-    ${dv.rows.map(r => `<tr class="${myAbbr('football/nfl', r.abbr) ? 'mn' : ''}"${stSty('football/nfl', r.abbr)}><td${dv === tgt ? ` style="box-shadow:inset .27rem 0 0 ${rtpGlow(r.abbr)};padding-left:.55rem"` : ''}>${logoImg(r.logo)}${esc(r.abbr)}</td><td>${r.w}-${r.l}${r.t?'-'+r.t:''}</td><td>${esc(r.diff)}</td><td>${esc(r.strk)}</td></tr>`).join('')}
+    ${dv.rows.map(r => `<tr class="${myAbbr('football/nfl', r.abbr) ? 'mn' : ''}"${stSty('football/nfl', r.abbr)}><td${tgts.includes(dv) ? ` style="box-shadow:inset .27rem 0 0 ${rtpGlow(r.abbr)};padding-left:.55rem"` : ''}>${logoImg(r.logo)}${esc(r.abbr)}</td><td>${r.w}-${r.l}${r.t?'-'+r.t:''}</td><td>${esc(r.diff)}</td><td>${esc(r.strk)}</td></tr>`).join('')}
   </table></div>`;
   // your conference first (NFC by default), then North, South, East, West
   const myConf = D.nflStand.find(dv => dv.rows.some(r => myAbbr('football/nfl', r.abbr)))?.name.slice(0,3) || 'NFC';
   const ord = n => (n.startsWith(myConf) ? 0 : 4) + Math.max(0, ['North','South','East','West'].findIndex(d => n.endsWith(d)));
   const divs = [...D.nflStand].sort((x,y) => ord(x.name) - ord(y.name));
-  return { title:'NFL Standings', html:`<div class="divs">${divs.map(dv => box(dv) + (dv === tgt ? rtpBox(dv) : '')).join('')}</div>` };
+  return { title:'NFL Standings', html:`<div class="divs">${divs.map(dv => box(dv) + (tgts.includes(dv) ? rtpBox(dv) : '')).join('')}</div>` };
 }
 function panelNBAStand(){
   if (!D.nbaStand) return { title:'NBA Standings', html:'<div class="empty">Standings unavailable</div>' };
@@ -1347,12 +1347,9 @@ function sosPanel(list){
    board's players predict. Defaults: better current record wins (home team if even). Real results
    lock in as games go final; live scores come from the minute-by-minute scoreboard (D.nfl). */
 const RTPC = { MIN: ['#b56cff', '#4f2683'], CHI: ['#ff7a33', '#c83803'], DET: ['#3db4ff', '#0076b6'], GB: ['#5fe07a', '#1f8a45'] };
-let RTPOPEN = false, RTPTB = false, RTPSAVE = 0, RTPM = null; D.rtp = {}; D.rtpBoard = null;
+const RTPOPEN = {}, RTPTB = {}, RTPSAVE = {}, RTPM = {}; D.rtp = {}; D.rtpBoard = {};   // per division
 const RTPSTAR = '<svg class="rtpstar" viewBox="0 0 10 10" aria-hidden="true"><path d="M5 .6l1.3 2.8 3 .3-2.3 2 .7 3L5 7.2 2.3 8.7l.7-3-2.3-2 3-.3z" fill="#fff"/></svg>';
-function rtpTarget(){
-  const st = D.nflStand || [];
-  return st.find(dv => dv.rows.some(r => myAbbr('football/nfl', r.abbr))) || st.find(dv => dv.name === 'NFC North') || null;
-}
+function rtpTargets(){ return (D.nflStand || []).filter(dv => dv.rows.some(r => myAbbr('football/nfl', r.abbr))); }
 function rtpGlow(k){ const t = D.rtp[k] || {}; return RTPC[k]?.[0] || (t.color ? tglow({ color: t.color, alt: t.alt }) : 'var(--gold)'); }
 const rtpKey = dv => 'ysRtp:' + (D.rtpSeason || '') + ':' + dv.name;
 function rtpFlips(dv){ try { const f = JSON.parse(localStorage.getItem(rtpKey(dv)) || '{}'); return f && typeof f === 'object' ? f : {}; } catch(e){ return {}; } }
@@ -1383,13 +1380,13 @@ async function loadRTPBoard(dv){
   try {
     const r = await fetch(`${rtpSB()}?select=user_name,champ&season=eq.${D.rtpSeason}&division=eq.${encodeURIComponent(dv.name)}`, { headers: { apikey: SBK }, cache: 'no-store' });
     const j = r.ok ? await r.json() : null;
-    D.rtpBoard = Array.isArray(j) ? j : null;   // table missing or error: the board section stays hidden
-  } catch(e){ D.rtpBoard = null; }
+    D.rtpBoard[dv.name] = Array.isArray(j) ? j : null;   // table missing or error: the board section stays hidden
+  } catch(e){ D.rtpBoard[dv.name] = null; }
 }
 function saveRTPBoard(dv){
   if (!PNAME || !D.rtpSeason) return;
-  clearTimeout(RTPSAVE);
-  RTPSAVE = setTimeout(async () => {
+  clearTimeout(RTPSAVE[dv.name]);
+  RTPSAVE[dv.name] = setTimeout(async () => {
     const m = rtpModel(dv); if (!m) return;
     try {
       await fetch(rtpSB(), { method: 'POST', headers: { apikey: SBK, 'Content-Type': 'application/json', Prefer: 'resolution=merge-duplicates,return=minimal' },
@@ -1456,7 +1453,8 @@ function rtpModel(dv){
 function rtpQ(d){ if (/half/i.test(d)) return 'Half'; if (/OT/.test(d)) return 'OT'; const m = (d || '').match(/(\d)(st|nd|rd|th)/); return m ? 'Q' + m[1] : ''; }
 function rtpBox(dv){
   loadRTP(dv);
-  const m = rtpModel(dv); RTPM = m ? { dv, m } : null;
+  const m = rtpModel(dv); RTPM[dv.name] = m ? { dv, m } : null;
+  const isOpen = !!RTPOPEN[dv.name], isTb = !!RTPTB[dv.name], dk = esc(dv.name);
   const div = dv.name.split(' ')[1] || '', conf = dv.name.slice(0, 3);
   if (!m) return `<div class="rtp" style="--rl:var(--gold)"><h3>ROAD TO THE PLAYOFFS</h3><div class="dim" style="font-size:.85rem;margin-top:.3rem">Loading schedules…</div></div>`;
   if (m.over) return '';
@@ -1464,10 +1462,10 @@ function rtpBox(dv){
   const lc = tieTop ? 'var(--gold)' : rtpGlow(s[0]);
   const names = tied.map(name).join(' and ');
   const sum = tieTop ? `${names} tie at ${rec(s[0])}` : `${name(s[0])} win the ${div} at ${rec(s[0])}`;
-  let h = `<div class="rtp" style="--rl:${lc}"><button class="rtph" data-rtp="open" aria-expanded="${RTPOPEN}"><div><h3>ROAD TO THE PLAYOFFS</h3>
-    <div class="rtpsum">${m.changed ? 'Your call' : 'Default'}: ${esc(sum)}</div></div><i class="rtpchev">${RTPOPEN ? '▾' : '›'}</i></button>`;
-  if (!RTPOPEN) return h + '</div>';
-  h += `<div class="rtpbar"><p>Better record wins (home team if even). Tap a game to flip it.</p>${m.changed ? '<button data-rtp="reset">Reset</button>' : ''}</div>`;
+  let h = `<div class="rtp" style="--rl:${lc}"><button class="rtph" data-rtp="open|${dk}" aria-expanded="${isOpen}"><div><h3>ROAD TO THE PLAYOFFS</h3>
+    <div class="rtpsum">${m.changed ? 'Your call' : 'Default'}: ${esc(sum)}</div></div><i class="rtpchev">${isOpen ? '▾' : '›'}</i></button>`;
+  if (!isOpen) return h + '</div>';
+  h += `<div class="rtpbar"><p>Better record wins (home team if even). Tap a game to flip it.</p>${m.changed ? `<button data-rtp="reset|${dk}">Reset</button>` : ''}</div>`;
   const cols = dv.rows.map(r => r.abbr);
   h += '<div class="rtpg"><div></div>' + cols.map(k => `<div class="rtphd" style="--tg:${rtpGlow(k)}">${logoImg(logo(k))}</div>`).join('');
   m.weeks.forEach(wk => {
@@ -1481,7 +1479,7 @@ function rtpBox(dv){
       const score = fin ? `F ${mine}-${theirs}` : isLive ? `<i class="rtpdot"></i>${rtpQ(g.detail)} ${mine}-${theirs}` : '';
       const cls = ['rtpc', res, m.ks.includes(op) ? 'dv' : '', !fin && m.flips[g.id] ? 'mod' : '', fin ? 'fin' : '', isLive ? 'live ' + (mine > theirs ? 'up' : mine < theirs ? 'dn' : '') : ''].join(' ');
       const lbl = `${name(k)} ${home ? 'vs' : 'at'} ${op}, ${res === 'W' ? 'win' : res === 'L' ? 'loss' : 'tie'}${fin ? ', final' : ', tap to flip'}`;
-      h += `<button class="${cls}" ${fin ? 'disabled' : `data-rtpg="${esc(g.id)}"`} aria-label="${esc(lbl)}">${!fin && m.swing(g) ? RTPSTAR : ''}<span class="rtpop">${home ? 'vs' : '@'} ${esc(op)}</span>${score ? `<span class="rtpsc">${score}</span>` : ''}<span class="rtpwl">${res}</span></button>`;
+      h += `<button class="${cls}" ${fin ? 'disabled' : `data-rtpg="${esc(g.id)}|${dk}"`} aria-label="${esc(lbl)}">${!fin && m.swing(g) ? RTPSTAR : ''}<span class="rtpop">${home ? 'vs' : '@'} ${esc(op)}</span>${score ? `<span class="rtpsc">${score}</span>` : ''}<span class="rtpwl">${res}</span></button>`;
     });
   });
   h += '<div></div>' + cols.map(k => `<div class="rtptot" style="color:${rtpGlow(k)}">${rec(k)}</div>`).join('');
@@ -1504,7 +1502,7 @@ function rtpBox(dv){
   h += '<p class="rtplbl" style="margin-top:1.15rem">WHO CONTROLS THEIR PATH</p><div class="rtppaths">' + m.paths.map(p =>
     `<div class="rtppt" style="--tg:${rtpGlow(p.k)}"><div class="ph">${logoImg(logo(p.k))}<span class="ps ${p.cls}">${p.st}</span></div><div class="pd">${esc(p.txt)}</div></div>`).join('') + '</div>';
   // board picks
-  const bd = (Array.isArray(D.rtpBoard) ? D.rtpBoard : []).filter(r => r.champ && m.ks.includes(r.champ));
+  const bd = (Array.isArray(D.rtpBoard[dv.name]) ? D.rtpBoard[dv.name] : []).filter(r => r.champ && m.ks.includes(r.champ));
   if (bd.length >= 2){
     const n = {}; bd.forEach(r => n[r.champ] = (n[r.champ] || 0) + 1);
     const cs = Object.entries(n).sort((a, b) => b[1] - a[1]);
@@ -1513,15 +1511,15 @@ function rtpBox(dv){
   }
   const tb = ['Head-to-head', 'Division record', 'Common games record', 'Conference record', 'Strength of victory', 'Strength of schedule',
     'Points scored and allowed rank, conference', 'Points scored and allowed rank, all teams', 'Net points, common games', 'Net points, all games', 'Net touchdowns, all games', 'Coin toss'];
-  h += `<div class="rtptb"><button data-rtp="tb" aria-expanded="${RTPTB}"><span>Tiebreaker rules</span><i class="rtpchev">${RTPTB ? '▾' : '›'}</i></button>${RTPTB ? `<ol>${tb.map(x => `<li>${x}</li>`).join('')}</ol>` : ''}</div>`;
+  h += `<div class="rtptb"><button data-rtp="tb|${dk}" aria-expanded="${isTb}"><span>Tiebreaker rules</span><i class="rtpchev">${isTb ? '▾' : '›'}</i></button>${isTb ? `<ol>${tb.map(x => `<li>${x}</li>`).join('')}</ol>` : ''}</div>`;
   return h + '</div>';
 }
 function rtpClick(t){
-  const a = t.dataset.rtp, id = t.dataset.rtpg;
-  if (a === 'open'){ RTPOPEN = !RTPOPEN; mobileRender(true); return; }
-  if (a === 'tb'){ RTPTB = !RTPTB; mobileRender(true); return; }
-  if (!RTPM) return;
-  const { dv, m } = RTPM;
+  const [a, an] = (t.dataset.rtp || '').split('|'), [id, gn] = (t.dataset.rtpg || '').split('|'), dn = an || gn;
+  if (a === 'open'){ RTPOPEN[dn] = !RTPOPEN[dn]; mobileRender(true); return; }
+  if (a === 'tb'){ RTPTB[dn] = !RTPTB[dn]; mobileRender(true); return; }
+  if (!RTPM[dn]) return;
+  const { dv, m } = RTPM[dn];
   if (a === 'reset'){ rtpSetFlips(dv, {}); saveRTPBoard(dv); mobileRender(true); return; }
   const g = id && m.G[id]; if (!g || m.fin(g)) return;
   const f = { ...m.flips }, nw = m.pick(g) === g.h ? g.a : g.h;
