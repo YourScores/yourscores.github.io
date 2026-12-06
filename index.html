@@ -1498,7 +1498,7 @@ function rtpBox(dv){
   let h = `<div class="rtp" style="--rl:${lc}"><button class="rtph" data-rtp="open|${dk}" aria-expanded="${isOpen}"><div><h3>ROAD TO THE PLAYOFFS</h3>
     <div class="rtpsum">${m.changed ? 'Your call' : 'Default'}: ${esc(sum)}</div></div><i class="rtpchev">${isOpen ? '▾' : '›'}</i></button>`;
   if (!isOpen) return h + '</div>';
-  h += `<div class="rtpbar"><p>Better record wins (home team if even). Tap a game to flip it.</p>${m.changed ? `<button data-rtp="reset|${dk}">Reset</button>` : ''}</div>`;
+  h += `<div class="rtpbar"><p>Default: better record wins (home team if even). Tap a game to flip it.</p>${m.changed ? `<button data-rtp="reset|${dk}">Reset</button>` : ''}</div>`;
   const cols = dv.rows.map(r => r.abbr);
   h += '<div class="rtpg"><div></div>' + cols.map(k => `<div class="rtphd" style="--tg:${rtpGlow(k)}">${logoImg(logo(k))}</div>`).join('');
   m.weeks.forEach(wk => {
