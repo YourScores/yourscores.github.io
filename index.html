@@ -893,7 +893,19 @@ function teamState(t, i){
   let next = ev.find(e => e.state === 'pre' && new Date(e.date) > now - 3*3600e3 && (!live || e.id !== live.id)) || null;
   if (today && today.state === 'pre') next = today;
   const off = !live && (!next || new Date(next.date) - now > 30*864e5) && (!last || now - new Date(last.date) > 45*864e5);
-  return { live, last, next, off };
+  // between games: nothing in the last week and nothing in the next two (season just ended, bowl not set yet).
+  // The card shrinks to the strip at the bottom instead of showing a stale final. League tabs still go by `off`.
+  const idle = !off && !live && (!next || new Date(next.date) - now > 14*864e5) && !!last && now - new Date(last.date) > 7*864e5;
+  return { live, last, next, off, idle };
+}
+// label in the small strip: Offseason, Next Dec 27, Bowl TBD, Season over
+function offLabel(t){
+  const i = CFG.mnTeams.indexOf(t), s = i >= 0 && t.events ? teamState(t, i) : { off: true };
+  if (s.off) return 'Offseason';
+  if (s.next) return 'Next ' + new Date(s.next.date).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+  const mo = new Date().getMonth();
+  if (t.path === 'football/college-football') return mo >= 10 ? 'Bowl TBD' : 'Season over';
+  return 'Next game TBD';
 }
 function resultText(e, id){
   const me = e.teams.find(x => x.id === id), op = e.teams.find(x => x.id !== id);
@@ -956,7 +968,7 @@ function hiddenBox(e, what){
     ${PHONE ? `<button class="revbtn" data-reveal="${e.id}">Reveal score</button>` : ''}</div>`;
 }
 function shieldBar(){
-  const ts = CFG.mnTeams.filter((t,i) => t.events && !teamState(t,i).off);
+  const ts = CFG.mnTeams.filter((t,i) => { if (!t.events) return false; const st = teamState(t,i); return !st.off && !st.idle; });
   if (!ts.length) return '';
   // same school in two sports (Iowa football and basketball) shares a logo: tag those with the league
   const n = {}; CFG.mnTeams.forEach(t => { const k = t.logo || t.label; n[k] = (n[k] || 0) + 1; });
@@ -981,7 +993,7 @@ function logoImg(src, cls=''){
 function panelMN(){
   const offTeams = [];
   const cards = CFG.mnTeams.map((t,i) => {
-    if (t.events && teamState(t,i).off){ offTeams.push(t); return null; }
+    if (t.events){ const st = teamState(t,i); if (st.off || st.idle){ offTeams.push(t); return null; } }
     if (t.err && !t.events) return `<div class="card"><div class="stripe" style="background:${t.color}"></div><div class="body"><div class="hdr"><div class="nm">${esc(t.label)}</div></div><div class="off">Data unavailable</div></div></div>`;
     const s = teamState(t,i);
     let inner = '';
@@ -1011,7 +1023,7 @@ function panelMN(){
     ${w.next ? `<div class="line"><span class="k">Next</span><span class="v">${esc(w.next.opp)} · ${wrestWhen(w.next)}${w.next.tv ? ' · '+esc(w.next.tv) : ''}</span></div>` : ''}
   </div></div>`);
   const live = cards.filter(Boolean), rows = Math.ceil(live.length / 3);
-  const strip = offTeams.length ? `<div class="offrow">${offTeams.map(t => `<div class="offc" style="border-color:${t.color}">${logoImg(t.logo)}<b>${esc(t.label)}</b><span>Offseason</span></div>`).join('')}</div>` : '';
+  const strip = offTeams.length ? `<div class="offrow">${offTeams.map(t => `<div class="offc" style="border-color:${t.color}">${logoImg(t.logo)}<b>${esc(t.label)}</b><span>${esc(offLabel(t))}</span></div>`).join('')}</div>` : '';
   return { title: IS_DEFAULT ? 'Minnesota' : 'My Teams', html: `<div class="mnwrap"><div class="mngrid" style="grid-template-rows:repeat(${rows},1fr)">${live.join('')}</div>${strip}</div>` };
 }
 
@@ -1653,9 +1665,11 @@ async function buildQs(e){
   qs.push(pick(wild));
   return qs;
 }
-/* Vikings: 1) against the spread, 2) a player's yards (QB passing, RB rushing or WR receiving),
-   3) a team stat (total, passing or rushing yards, or points), 4) will a player score a touchdown.
-   Lines sit half a yard/point under the season per-game average. */
+/* Vikings: 1) against the spread, then three more, each from a different group (3 of the 4, rotating by game):
+   book   - game total points, or a Viking's yards at the DraftKings line (the QB only if the book has him, so it's the starter)
+   h2h    - QB/WR/RB duel at book lines, or which team runs/throws for more
+   def    - a Viking gets a sack, Vikings takeaways, a 50+ yard field goal, a defense/special teams TD
+   flow   - who scores first, who leads at halftime, a Viking scores a TD (from the book's anytime-TD list) */
 const FPS = { PASSYD: { cat: 'passing', lab: 'passing yards', sh: 'pass yds' }, RUSHYD: { cat: 'rushing', lab: 'rushing yards', sh: 'rush yds' }, RECYD: { cat: 'receiving', lab: 'receiving yards', sh: 'rec yds' } };
 const FTS = { YDS: { pre: 'Total Yards', post: 'totalYards', lab: 'total yards' }, PASS: { pre: 'Yards Passing', post: 'netPassingYards', lab: 'passing yards' },
   RUSH: { pre: 'Yards Rushing', post: 'rushingYards', lab: 'rushing yards' }, PTS: { pre: 'Points Per Game', post: null, lab: 'points' } };
@@ -1666,37 +1680,76 @@ async function nflSeason(id){
     out[c.name] = { gp: v('GP'), yds: v('YDS'), td: v('TD') }; });
   return out;
 }
+// ESPN core API NFL props (DraftKings): { '<athleteId>|PASSYD': 237.5, '<id>|SACK': .25, '<id>|ATD': 1 }, {} if none posted yet
+const NFLPROP = { 'Total Passing Yards (incl. overtime)': 'PASSYD', 'Total Rushing Yards (incl. overtime)': 'RUSHYD', 'Total Receiving Yards (incl. overtime)': 'RECYD',
+  'Total Sacks (incl. overtime)': 'SACK', 'Anytime Touchdown Scorer': 'ATD' };
+async function propLinesNFL(eid){
+  const out = {}, base = `https://sports.core.api.espn.com/v2/sports/football/leagues/nfl/events/${eid}/competitions/${eid}/odds/100/propBets?limit=1000`;
+  try {
+    for (let pg = 1, n = 1; pg <= n && pg <= 6; pg++){
+      const r = await fetch(`${base}&page=${pg}`); if (!r.ok) break;
+      const d = await r.json(); n = d.pageCount || 1;
+      (d.items || []).forEach(i => { const k = NFLPROP[i.type?.name], id = (i.athlete?.$ref || '').match(/athletes\/(\d+)/)?.[1]; if (!k || !id) return;
+        const v = i.current?.target?.value; out[id + '|' + k] = typeof v === 'number' ? v : 1; });
+    }
+  } catch(err){}
+  return out;
+}
+// active roster by athlete id (injured reserve / out group left off)
+async function nflRoster(teamId){
+  const out = {};
+  try { const r = await getJSON(`${API}football/nfl/teams/${teamId}/roster`);
+    (r.athletes || []).filter(g => ['offense', 'defense', 'specialTeam'].includes(g.position)).forEach(g => (g.items || []).forEach(a => { out[String(a.id)] = { who: a.shortName || a.displayName || '', pos: a.position?.abbreviation || '' }; }));
+  } catch(err){}
+  return out;
+}
 async function buildQsNFL(e){
   const sum = D.sum[e.id];
   const m = (sum?.odds?.line || '').match(/^([A-Z]{2,4})\s+(-?\d+(?:\.\d+)?)$/);
   if (!m) return null;
   const R = seeded(+e.id), pick = a => a[Math.floor(R() * a.length)];
+  const mn = e.teams.find(t => t.abbr === 'MIN'), op = e.teams.find(t => t.abbr !== 'MIN');
   const qs = [{ k: 'q1', t: 'spread', lg: 'nfl', fav: m[1], dog: e.teams.find(t => t.abbr !== m[1]).abbr, spread: Math.abs(+m[2]) }];
-  // season leaders for the Vikings from the game summary (we need their athlete ids)
   const raw = await getJSON(`${API}football/nfl/summary?event=${e.id}`);
-  const lead = (raw.leaders || []).find(t => t.team?.abbreviation === 'MIN')?.leaders || [];
-  const who = name => lead.find(l => l.name === name)?.leaders?.[0]?.athlete;
-  // skip anyone the injury report has as out, doubtful, on IR or suspended
+  // skip anyone the injury report has as out, doubtful, questionable, on IR or suspended
   const hurt = new Set((raw.injuries || []).flatMap(t => (t.injuries || []).filter(x => /out|doubt|question|day|injured|reserve|ir\b|suspend/i.test(x.status || x.type?.description || '')).map(x => String(x.athlete?.id || ''))));
-  const ok = a => a && !hurt.has(String(a.id)) ? a : null;
-  const qb = ok(who('passingYards')), rb = ok(who('rushingYards')), wr = ok(who('receivingYards'));
-  const st = {}; await Promise.all([qb, rb, wr].filter(Boolean).map(async a => { try { st[a.id] = await nflSeason(a.id); } catch(err){} }));
-  const per = (a, cat) => { const c = st[a?.id]?.[cat]; return c && c.gp > 0 && !isNaN(c.yds) ? c.yds / c.gp : null; };
-  // 2) a player's yards
-  const c2 = [[qb, 'PASSYD', 'passing'], [rb, 'RUSHYD', 'rushing'], [wr, 'RECYD', 'receiving']].map(([a, k, cat]) => ({ a, k, avg: per(a, cat) })).filter(x => x.a && x.avg != null && x.avg >= 20);
-  const p2 = c2.length ? pick(c2) : null;
-  if (p2){ const bl = await blendLine('nfl', String(p2.a.id), p2.k, p2.avg);
-    qs.push({ k: 'q2', t: 'fstat', lg: 'nfl', team: 'MIN', id: String(p2.a.id), who: p2.a.shortName, stat: p2.k, avg: r1(p2.avg), l5: bl.l5, line: bl.line }); }
-  // 3) a team stat
-  const pre = Object.fromEntries((sum.stats || []).map(x => [x.abbr, x.s]))['MIN'] || {};
-  const same = { PASSYD: 'PASS', RUSHYD: 'RUSH' }[p2?.k];   // don't ask the team version of question 2
-  const tk = pick(Object.keys(FTS).filter(k => k !== same && !isNaN(parseFloat(pre[FTS[k].pre]))));
-  if (tk){ const avg = parseFloat(pre[FTS[tk].pre]); qs.push({ k: 'q3', t: 'ftstat', lg: 'nfl', team: 'MIN', stat: tk, avg: r1(avg), line: half(avg) }); }
-  // 4) touchdown: the RB or WR who isn't in question 2, if he scores at all
-  const tdc = [[rb, 'rushing'], [wr, 'receiving']].filter(([a]) => a && (!p2 || String(a.id) !== String(p2.a.id)))
-    .map(([a, cat]) => { const c = st[a.id] || {}; const td = (c.rushing?.td || 0) + (c.receiving?.td || 0), gp = c[cat]?.gp || 0; return { a, td, gp }; }).filter(x => x.td > 0);
-  const p4 = tdc.length ? pick(tdc) : null;
-  if (p4) qs.push({ k: 'q4', t: 'td', lg: 'nfl', team: 'MIN', id: String(p4.a.id), who: p4.a.shortName, td: p4.td, gp: p4.gp });
+  const [props, rosM, rosO] = await Promise.all([propLinesNFL(e.id), nflRoster(mn.id), nflRoster(op.id)]);
+  // players the book has a line for, on this team and healthy, biggest line first
+  const booked = (ros, k) => Object.keys(props).filter(x => x.endsWith('|' + k)).map(x => x.split('|')[0]).filter(id => ros[id] && !hurt.has(id))
+    .map(id => ({ id, who: ros[id].who, pos: ros[id].pos, line: props[id + '|' + k] })).sort((x, y) => y.line - x.line);
+  const top = (ros, k, min) => booked(ros, k).filter(p => p.line >= min)[0] || null;
+  const pre = Object.fromEntries((sum.stats || []).map(x => [x.abbr, x.s])), preV = (abbr, k) => parseFloat(pre[abbr]?.[FTS[k].pre]);
+  const close = (x, y, r) => x > 0 && y > 0 && Math.max(x, y) / Math.min(x, y) <= r;
+  const G = { book: [], h2h: [], def: [], flow: [] };   // each candidate is a function returning the question (fetches only if chosen)
+  // book
+  if (sum.odds?.ou) G.book.push(() => ({ t: 'gtot', lg: 'nfl', line: +sum.odds.ou }));
+  [['PASSYD', 'passing', 120], ['RUSHYD', 'rushing', 35], ['RECYD', 'receiving', 35]].forEach(([k, cat, min]) => { const p = top(rosM, k, min); if (p) G.book.push(async () => {
+    let avg = null; try { const c = (await nflSeason(p.id))[cat]; if (c?.gp > 0 && !isNaN(c.yds)) avg = r1(c.yds / c.gp); } catch(err){}
+    const bl = avg != null ? await blendLine('nfl', p.id, k, avg) : { l5: null };
+    return { t: 'fstat', lg: 'nfl', team: 'MIN', id: p.id, who: p.who, stat: k, avg, l5: bl.l5, line: p.line, src: 'book' }; }); });
+  // head to head
+  [['PASSYD', 120, 1.2], ['RECYD', 40, 1.25], ['RUSHYD', 35, 1.3]].forEach(([k, min, r]) => { const a = top(rosM, k, min), b = top(rosO, k, min);
+    if (a && b && close(a.line, b.line, r)) G.h2h.push(() => ({ t: 'h2h', lg: 'nfl', stat: k, src: 'book', a: { team: 'MIN', id: a.id, who: a.who, avg: a.line }, b: { team: op.abbr, id: b.id, who: b.who, avg: b.line } })); });
+  ['RUSH', 'PASS'].forEach(k => { const x = preV('MIN', k), y = preV(op.abbr, k);
+    if (close(x, y, 1.15)) G.h2h.push(() => ({ t: 'h2h', lg: 'nfl', stat: k, a: { team: 'MIN', avg: r1(x) }, b: { team: op.abbr, avg: r1(y) } })); });
+  // defense and special teams
+  const rushers = booked(rosM, 'SACK');
+  if (rushers.length){ G.def.push(() => { const p = pick(rushers); return { t: 'psack', lg: 'nfl', team: 'MIN', id: p.id, who: p.who }; }); }
+  G.def.push(() => ({ t: 'take', lg: 'nfl', team: 'MIN', opp: op.abbr, line: 1.5 }));
+  G.def.push(() => ({ t: 'fg50', lg: 'nfl' }));
+  G.def.push(() => ({ t: 'dsttd', lg: 'nfl' }));
+  // game flow
+  G.flow.push(() => ({ t: 'first', lg: 'nfl', a: { team: 'MIN' }, b: { team: op.abbr } }));
+  G.flow.push(() => ({ t: 'half', lg: 'nfl', a: { team: 'MIN' }, b: { team: op.abbr } }));
+  const scorers = booked(rosM, 'ATD').filter(p => /RB|WR|TE/.test(p.pos));
+  if (scorers.length) G.flow.push(async () => { const p = pick(scorers); let td = 0, gp = 0;
+    try { const c = await nflSeason(p.id); td = (c.rushing?.td || 0) + (c.receiving?.td || 0); gp = Math.max(c.rushing?.gp || 0, c.receiving?.gp || 0); } catch(err){}
+    return { t: 'td', lg: 'nfl', team: 'MIN', id: p.id, who: p.who, td, gp }; });
+  // three of the four groups, in a rotating order; if a group is empty, take another
+  const order = Object.keys(G).map(g => [g, R()]).sort((x, y) => x[1] - y[1]).map(x => x[0]).filter(g => G[g].length);
+  const chosen = order.slice(0, 3).map(g => pick(G[g]));
+  for (const g of order){ if (chosen.length >= 3) break; const left = G[g].filter(f => !chosen.includes(f)); if (left.length) chosen.push(pick(left)); }
+  for (const f of chosen){ const q = await f(); if (q) qs.push({ k: 'q' + (qs.length + 1), ...q }); }
   return qs;
 }
 /* Hit rates from ESPN game logs: how often a player cleared this line in his last 5 games played */
@@ -1760,7 +1813,18 @@ function getQs(e){
   })();
 }
 const fmtV = (v, stat) => TST[stat]?.pct && stat === '3P%' ? v + '%' : v;
+const NFLQ = {   // name, short name, note, grid head, grid sub
+  gtot:  q => ['Total points, both teams', 'Total pts', 'combined final score', 'TOTAL', `pts ${q.line}`],
+  take:  q => ['Vikings takeaways', 'MIN takeaways', 'interceptions + fumbles recovered', 'MIN', `TA ${q.line}`],
+  psack: q => [`${esc(lastName(q.who))} gets a sack`, `${lastName(q.who)} sack`, 'a half sack counts', abbrName(q.who), 'sack?'],
+  fg50:  q => ['A 50+ yard field goal is made', 'FG 50+', 'either team', 'FG', '50+?'],
+  dsttd: q => ['Defense or special teams TD', 'D/ST TD', 'either team: pick-six, fumble or kick/punt return', 'D/ST', 'TD?'],
+  first: q => ['Who scores first?', 'First score', 'any score: TD, field goal or safety', 'FIRST', 'score'],
+  half:  q => ['Who leads at halftime?', 'Halftime', 'tied at the half is a push', 'HALF', 'lead'] };
+const nflLab = k => FPS[k]?.lab || FTS[k]?.lab || k;
 function qName(q){
+  if (NFLQ[q.t]) return NFLQ[q.t](q)[0];
+  if (q.t === 'h2h' && q.lg === 'nfl') return q.a.who ? `Who has more ${nflLab(q.stat)}?` : `Which team has more ${nflLab(q.stat)}?`;
   if (q.t === 'spread') return 'Spread';
   if (q.t === 'fstat') return `${esc(lastName(q.who))} ${FPS[q.stat].lab}`;
   if (q.t === 'ftstat') return `Vikings ${FTS[q.stat].lab}`;
@@ -1779,6 +1843,8 @@ function qName(q){
   return `More ${(PST[q.stat] || TST[q.stat]).lab}`;
 }
 function qShort(q){
+  if (NFLQ[q.t]) return NFLQ[q.t](q)[1];
+  if (q.t === 'h2h' && q.lg === 'nfl') return `More ${FPS[q.stat]?.sh || nflLab(q.stat)}`;
   if (q.t === 'spread') return 'ATS';
   if (q.t === 'fstat') return `${lastName(q.who)} ${FPS[q.stat].sh}`;
   if (q.t === 'ftstat') return `MIN ${FTS[q.stat].lab}`;
@@ -1791,6 +1857,9 @@ function qShort(q){
   return `More ${q.stat}`;
 }
 function qNote(q){
+  if (NFLQ[q.t]) return NFLQ[q.t](q)[2];
+  if (q.t === 'h2h' && q.lg === 'nfl') return q.src === 'book' ? `sportsbook lines: ${q.a.team} ${q.a.avg}, ${q.b.team} ${q.b.avg}` : `season: ${q.a.team} ${q.a.avg} a game, ${q.b.team} ${q.b.avg}`;
+  if (q.t === 'fstat' && q.avg == null) return q.l5 != null ? `last 5 ${q.l5}` : 'sportsbook line';
   if (q.t === 'pstat' || q.t === 'fstat') return q.l5 != null ? `season ${q.avg} · last 5 ${q.l5}` : `averages ${q.avg}`;
   if (q.t === 'ftstat') return `season ${q.avg} a game`;
   if (q.t === 'td') return `${q.td} TD${q.td === 1 ? '' : 's'} in ${q.gp} games`;
@@ -1803,7 +1872,8 @@ function qNote(q){
 }
 function qOpts(q){
   if (q.t === 'spread') return [['fav', `${q.fav} -${q.spread}`], ['dog', `${q.dog} +${q.spread}`]];
-  if (q.t === 'td' || q.t === 'tech' || q.t === 'blow') return [['y', 'Yes'], ['n', 'No']];
+  if (q.t === 'td' || q.t === 'tech' || q.t === 'blow' || q.t === 'psack' || q.t === 'fg50' || q.t === 'dsttd') return [['y', 'Yes'], ['n', 'No']];
+  if (q.t === 'first' || q.t === 'half') return [['a', q.a.team], ['b', q.b.team]];
   if (q.t === 'h2h') return [['a', q.a.who ? lastName(q.a.who) : q.a.team], ['b', q.b.who ? lastName(q.b.who) : q.b.team]];
   const u = q.stat === '3P%' ? '%' : '';
   return [['o', `Over ${q.line}${u}`], ['u', `Under ${q.line}${u}`]];
@@ -1839,10 +1909,43 @@ function tdVal(sum, q){
   if (!any) return undefined;
   return ['rushing', 'receiving', 'kickReturns', 'puntReturns'].reduce((n, c) => n + (fbVal(sum, q.team, c, q.id, 'TD') || 0), 0);
 }
+// Vikings questions added Dec 2026: value from the final box score, null = not in yet
+const FB_ANY = ['passing', 'rushing', 'receiving', 'fumbles', 'defensive', 'interceptions', 'kickReturns', 'puntReturns', 'kicking', 'punting'];
+function nflGrade(e, sum, q, my){
+  if (q.t === 'gtot'){ const v = e.teams.reduce((n, t) => n + (+t.score || 0), 0);
+    return [v === q.line ? 'P' : (my === 'o') === (v > q.line) ? 'W' : 'L', `${v} total`]; }
+  if (!sum?.fbp || Object.keys(sum.fbp).length < 2) return null;
+  if (q.t === 'take'){ const v = parseFloat(sum.tsn?.[q.opp]?.turnovers); if (isNaN(v)) return null;
+    return [v === q.line ? 'P' : (my === 'o') === (v > q.line) ? 'W' : 'L', `${v} takeaway${v === 1 ? '' : 's'}`]; }
+  if (q.t === 'psack'){
+    if (!FB_ANY.some(c => fbRow(sum, q.team, c, q.id))) return ['P', "Didn't play"];
+    const v = fbVal(sum, q.team, 'defensive', q.id, 'SACKS') || 0;
+    return [(my === 'y') === (v > 0) ? 'W' : 'L', v ? `${v} sack${v === 1 ? '' : 's'}` : 'No sack']; }
+  if (q.t === 'fg50'){ let v = 0;
+    Object.keys(sum.fbp).forEach(t => (sum.fbp[t].kicking?.rows || []).forEach(r => { const L = sum.fbp[t].kicking.labels, x = parseFloat(r.st[L.indexOf('LONG')]); if (x > v) v = x; }));
+    return [(my === 'y') === (v >= 50) ? 'W' : 'L', v ? `Longest FG ${v}` : 'No FG']; }
+  if (q.t === 'dsttd'){
+    const ret = /\b(Interception|Fumble|Kickoff|Punt|Blocked \w+|Missed Field Goal) Return\b|Fumble Recovery|Blocked Punt/i;
+    const n = (sum.scoring || []).filter(p => /TD/i.test(p.type) && ret.test(p.text)).length
+      || Object.values(sum.tsn || {}).reduce((t, x) => t + (parseFloat(x.defensiveTouchdowns) || 0), 0);
+    return [(my === 'y') === (n > 0) ? 'W' : 'L', n ? `${n} D/ST TD${n > 1 ? 's' : ''}` : 'None']; }
+  if (q.t === 'first'){ const f = (sum.scoring || [])[0]; if (!f) return ['P', 'No score'];
+    return [(my === 'a') === (f.team === q.a.team) ? 'W' : 'L', `${f.team} first`]; }
+  if (q.t === 'half'){ const h = t => (sum.lines?.[t] || []).slice(0, 2).reduce((n, x) => n + (+x || 0), 0); const a = h(q.a.team), bb = h(q.b.team);
+    if ((sum.lines?.[q.a.team] || []).length < 2) return null;
+    return [a === bb ? 'P' : (my === 'a') === (a > bb) ? 'W' : 'L', `${a}-${bb} at half`]; }
+  if (q.t === 'h2h'){
+    const val = x => x.id ? fpVal(sum, { team: x.team, id: x.id, stat: q.stat }) : ftVal(sum, e, { team: x.team, stat: q.stat });
+    const a = val(q.a), bb = val(q.b); if (a === null || bb === null) return null;
+    if (a === undefined || bb === undefined) return ['P', "Didn't play"];
+    return [a === bb ? 'P' : (my === 'a') === (a > bb) ? 'W' : 'L', `${a} to ${bb}`]; }
+  return null;
+}
 function gradeQs(e, sum, b){
   const sc = Object.fromEntries(e.teams.map(t => [t.abbr, +t.score])), r = {};
   b.lines.qs.forEach(q => {
     const k = q.k, my = b.p[k]; if (!my) return;
+    if (NFLQ[q.t] || (q.t === 'h2h' && q.lg === 'nfl')){ const g = nflGrade(e, sum, q, my); if (g){ r[k] = g[0]; r[k + 'Txt'] = g[1]; } return; }
     if (q.t === 'spread'){
       const margin = sc[q.fav] - sc[q.dog], fc = margin > q.spread;
       r[k] = margin === q.spread ? 'P' : ((my === 'fav') === fc ? 'W' : 'L'); r[k + 'Txt'] = `${q.fav} ${margin >= 0 ? 'won' : 'lost'} by ${Math.abs(margin)}`;
@@ -2038,9 +2141,10 @@ const BOTNAME = { nba: 'Timberbot', nfl: 'Skol Bot' };
 // grid columns for one game: header + line shown once; each cell is just the pick
 function gridCols(L, teams){
   const dogOf = l => l.dog || (teams || []).find(t => t.abbr !== l.fav)?.abbr || 'DOG';
-  if (L.qs) return L.qs.map(q => ({ k: q.k,
+  if (L.qs) return L.qs.map(q => NFLQ[q.t] ? { k: q.k, head: NFLQ[q.t](q)[3], sub: NFLQ[q.t](q)[4],
+      cell: v => q.a ? (v === 'a' ? q.a.team : q.b.team) : (v === 'y' ? 'YES' : v === 'n' ? 'NO' : v.toUpperCase()), diff: () => '' } : ({ k: q.k,
     head: q.t === 'spread' ? 'ATS' : (q.t === 'pstat' || q.t === 'fstat' || q.t === 'td') ? abbrName(q.who) : (q.t === 'tstat' || q.t === 'ftstat' || q.t === 'tpts') ? 'MIN' : q.t === 'tech' ? 'TECH' : q.t === 'blow' ? 'LEAD' : 'MORE',
-    sub: q.t === 'spread' ? `${q.fav} -${q.spread}` : q.t === 'pstat' ? `${PST[q.stat].sh} ${q.line}` : q.t === 'fstat' ? `${FPS[q.stat].sh} ${q.line}` : q.t === 'ftstat' ? `${q.stat.toLowerCase()} ${q.line}` : q.t === 'td' ? 'TD?' : q.t === 'tech' ? 'any?' : q.t === 'blow' ? `${q.line}+?` : q.t === 'tpts' ? `pts ${q.line}` : q.t === 'tstat' ? `${q.stat} ${q.line}` : q.stat,
+    sub: q.t === 'spread' ? `${q.fav} -${q.spread}` : q.t === 'pstat' ? `${PST[q.stat].sh} ${q.line}` : q.t === 'fstat' ? `${FPS[q.stat].sh} ${q.line}` : q.t === 'ftstat' ? `${q.stat.toLowerCase()} ${q.line}` : q.t === 'td' ? 'TD?' : q.t === 'tech' ? 'any?' : q.t === 'blow' ? `${q.line}+?` : q.t === 'tpts' ? `pts ${q.line}` : q.t === 'tstat' ? `${q.stat} ${q.line}` : q.lg === 'nfl' ? (FPS[q.stat]?.sh || q.stat.toLowerCase()) : q.stat,
     cell: v => q.t === 'spread' ? (v === 'fav' ? q.fav : q.dog) : (q.t === 'td' || q.t === 'tech' || q.t === 'blow') ? (v === 'y' ? 'YES' : 'NO') : q.t === 'h2h' ? (v === 'a' ? (q.a.who ? abbrName(q.a.who) : q.a.team) : (q.b.who ? abbrName(q.b.who) : q.b.team)) : v.toUpperCase(),
     diff: () => '' }));
   const cols = [];
@@ -2252,7 +2356,7 @@ function tickerHTML(){
   CFG.mnTeams.forEach((t,i) => {
     if (!t.events) return; const s = teamState(t,i);
     const e = s.live || (s.last && Date.now() - new Date(s.last.date) < 3*864e5 ? s.last : null) || s.next;
-    if (e && !s.off) mn.push(`<span class="ti"><b>${esc(t.label)}</b> ${item(e).replace(/^<span class="ti">|<\/span>$/g,'')}</span>`);
+    if (e && !s.off && !s.idle) mn.push(`<span class="ti"><b>${esc(t.label)}</b> ${item(e).replace(/^<span class="ti">|<\/span>$/g,'')}</span>`);
   });
   const w = wrestNext();
   if (WRES && w.next) mn.push(`<span class="ti"><b>Gophers Wrestling</b> ${esc(w.next.opp)} <span class="x">${wrestWhen(w.next)}</span></span>`);
@@ -2346,7 +2450,7 @@ function mnList(){
   CFG.mnTeams.forEach((t, i) => {
     if (!t.events) return;
     const s = teamState(t, i);
-    if (s.off){ off.push(t); return; }
+    if (s.off || s.idle){ off.push(t); return; }
     const full = e => findEvent(e.id) || e;
     const recent = s.last && [today, yest].includes(ymd(new Date(s.last.date)));
     let e, kind, big = '', x = '', sub = '';
@@ -2402,7 +2506,7 @@ function mnList(){
       logo: GOPHER_LOGO, lg: 'WRES', name: 'Gophers Wrestling', rec: rk ? '#' + rk : '', kind, big, x, sub }) });
   }
   const list = rows.sort((a, b) => a.grp - b.grp || a.k - b.k).map(r => r.html).join('');
-  const strip = off.length ? `<div class="offrow">${off.map(t => `<div class="offc" style="border-color:${t.color}">${logoImg(t.logo)}<b>${esc(t.label)}</b><span>Offseason</span></div>`).join('')}</div>` : '';
+  const strip = off.length ? `<div class="offrow">${off.map(t => `<div class="offc" style="border-color:${t.color}">${logoImg(t.logo)}<b>${esc(t.label)}</b><span>${esc(offLabel(t))}</span></div>`).join('')}</div>` : '';
   if (!rows.length) return `<div class="empty" style="padding:2rem 1rem">No teams picked yet<br><button class="revbtn" data-pick>Pick your teams</button></div>`;
   return `<div class="subrow"><div class="sub">Tap a game for details</div><button class="editbtn" data-pick>Edit teams</button></div><div class="wl">${list}</div>${strip}`;
 }
