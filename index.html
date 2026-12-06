@@ -405,6 +405,76 @@ tr.cut td{border-bottom:2px dashed var(--line)}
 .sosl .sost{display:flex;align-items:center;gap:.35rem;text-align:left;font-weight:800}.sosl .sost img{width:1.3rem;height:1.3rem;object-fit:contain}.sosl .sost small{color:var(--dim);font-weight:600;font-size:.72rem}
 .sosl b{display:block;font-size:1rem}.sosl small{color:var(--dim);font-size:.65rem}.sosl i{color:var(--dim);font-style:normal}.sosl.me .sost{color:var(--gold)}
 .sosx{padding:.1rem 0 .5rem 1.7rem;font-size:.82rem}.sosx div{display:grid;grid-template-columns:5.5rem 1fr 3rem 2.5rem;padding:.15rem 0;color:var(--dim)}.sosx div span:nth-child(2){color:var(--txt,#fff)}.sosx em{font-style:normal;color:#ff9b5b;font-weight:800;font-size:.7rem}
+/* Road to the Playoffs: your NFL division's remaining schedule, tap games to flip (phone) */
+.rtp{background:var(--panel);border-radius:.6rem;padding:.75rem .85rem;border:1.5px solid var(--rl);box-shadow:0 0 .8rem color-mix(in srgb,var(--rl) 25%,transparent);min-width:0}
+.rtp h3{font-size:.95rem;letter-spacing:.1em;margin:0;color:var(--rl)}
+.rtph{width:100%;display:flex;align-items:center;justify-content:space-between;gap:.6rem;background:none;border:0;padding:0;color:inherit;font:inherit;text-align:left;cursor:pointer;min-height:2.9rem}
+.rtph .rtpsum{font-size:.93rem;font-weight:600;margin-top:.15rem}
+.rtpchev{font-size:1.45rem;color:var(--dim);line-height:1;font-style:normal}
+.rtpbar{display:flex;align-items:center;justify-content:space-between;gap:.5rem;margin:.5rem 0 .7rem}
+.rtpbar p{font-size:.85rem;color:var(--dim);margin:0}
+.rtpbar button{font:inherit;font-size:.85rem;font-weight:600;padding:.5rem .75rem;border-radius:.45rem;border:1px solid var(--line);background:var(--panel2);color:var(--text);flex:none}
+.rtpg{display:grid;grid-template-columns:2rem repeat(4,minmax(0,1fr));gap:.27rem}
+.rtphd{display:flex;justify-content:center;align-items:center;padding:.35rem 0;border-radius:.5rem;background:var(--panel2);border:1.5px solid var(--tg);box-shadow:0 0 .6rem color-mix(in srgb,var(--tg) 35%,transparent)}
+.rtphd img{width:1.75rem;height:1.75rem;object-fit:contain;margin:0}
+.rtpwk{font-size:1rem;font-weight:800;display:flex;align-items:center}
+.rtpc{position:relative;border:1px solid var(--line);border-radius:.5rem;padding:.4rem .1rem .33rem;background:var(--panel2);text-align:center;font:inherit;color:var(--text);min-height:3.6rem;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:.13rem;cursor:pointer;min-width:0;overflow:hidden}
+.rtpc .rtpop{font-size:.83rem;font-weight:600;white-space:nowrap}
+.rtpc .rtpsc{font-size:.7rem;color:var(--dim);white-space:nowrap;max-width:100%;overflow:hidden;font-variant-numeric:tabular-nums}
+.rtpc .rtpwl{font-weight:800;font-size:.83rem;padding:0 .45rem;border-radius:.33rem}
+.rtpc .rtpstar{position:absolute;top:.2rem;right:.2rem;width:.65rem;height:.65rem}
+.rtpc.W{background:linear-gradient(180deg,rgba(61,220,132,.13),var(--panel2))}
+.rtpc.L{background:linear-gradient(180deg,rgba(255,107,107,.12),var(--panel2))}
+.rtpc.W .rtpwl{background:rgba(61,220,132,.18);color:var(--win)}
+.rtpc.L .rtpwl{background:rgba(255,107,107,.16);color:var(--loss)}
+.rtpc.T .rtpwl{background:var(--line);color:var(--text)}
+.rtpc.dv{border:1.5px dashed #c3cad6}
+.rtpc.mod{border:2px solid var(--gold);box-shadow:0 0 .6rem rgba(255,198,47,.45)}
+.rtpc.live{border:2px solid var(--live);box-shadow:0 0 .65rem rgba(255,59,59,.45)}
+.rtpc.live .rtpsc{color:var(--text);font-weight:700}
+.rtpc.live.up .rtpsc{color:var(--win)}
+.rtpc.live.dn .rtpsc{color:var(--loss)}
+.rtpc.fin{opacity:.6;cursor:default}
+.rtpc.bye{cursor:default;border-style:dotted;color:var(--dim);background:none}
+.rtpdot{width:.4rem;height:.4rem;border-radius:50%;background:var(--live);display:inline-block;margin-right:.2rem;vertical-align:.07rem;animation:rtpPulse 1.6s infinite}
+@keyframes rtpPulse{0%,100%{opacity:1}50%{opacity:.25}}
+@media (prefers-reduced-motion:reduce){.rtpdot{animation:none}}
+.rtptot{font-size:1rem;font-weight:800;text-align:center;padding:.45rem 0 0;border-top:2px solid var(--line);font-variant-numeric:tabular-nums}
+.rtpsl{font-size:.63rem;line-height:1.15;color:var(--dim);display:flex;align-items:center;padding-top:.15rem}
+.rtpsv{display:flex;flex-direction:column;align-items:center;padding-top:.25rem}
+.rtpsv b{font-size:.9rem;font-weight:700;color:#c3cad6;font-variant-numeric:tabular-nums}
+.rtpsv small{font-size:.67rem;color:var(--dim);min-height:.9rem}
+.rtpleg{display:flex;flex-wrap:wrap;gap:.5rem .95rem;font-size:.8rem;color:var(--dim);margin:.7rem 0 .95rem}
+.rtpleg span{display:inline-flex;align-items:center;gap:.4rem}
+.rtpsw{width:1rem;height:.75rem;border-radius:.2rem;display:inline-block}
+.rtplbl{font-size:.8rem;font-weight:700;letter-spacing:.1em;color:var(--dim);margin:0 0 .55rem}
+.rtpfin{display:flex;flex-direction:column;gap:.4rem}
+.rtpf{display:grid;grid-template-columns:1.45rem minmax(0,1fr) auto;gap:.6rem;align-items:center;padding:.6rem .65rem;border-radius:.5rem;background:var(--panel2);border:1px solid var(--line);box-shadow:inset .27rem 0 0 var(--tg)}
+.rtpf.champ{border:2px solid var(--gold);box-shadow:inset .27rem 0 0 var(--tg),0 0 .85rem rgba(255,198,47,.35);background:linear-gradient(90deg,rgba(255,198,47,.14),var(--panel2) 70%)}
+.rtpf .pl{font-size:1.15rem;font-weight:800;text-align:center;color:var(--dim)}
+.rtpf.champ .pl{color:var(--gold)}
+.rtpf .nm{font-weight:700;display:flex;align-items:center;gap:.45rem}
+.rtpf .nm img{width:1.45rem;height:1.45rem;object-fit:contain;margin:0}
+.rtpf .tg{font-size:.8rem;color:var(--dim)}
+.rtpf.champ .tg{color:var(--gold);font-weight:700}
+.rtpf .rc{font-size:1.27rem;font-weight:800;font-variant-numeric:tabular-nums}
+.rtptie{margin-top:.55rem;padding:.65rem .8rem;border-radius:.5rem;border:1.5px solid var(--gold);background:rgba(255,198,47,.08);font-size:.93rem}
+.rtpnote{font-size:.8rem;color:var(--dim);margin:.65rem 0 0}
+.rtppaths{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.4rem}
+.rtppt{padding:.55rem .6rem .55rem .75rem;border-radius:.45rem;background:var(--panel2);box-shadow:inset .2rem 0 0 var(--tg);min-width:0}
+.rtppt .ph{display:flex;align-items:center;gap:.45rem}
+.rtppt .ph img{width:1.45rem;height:1.45rem;object-fit:contain;margin:0}
+.rtppt .ps{font-size:.93rem;font-weight:800;white-space:nowrap}
+.rtppt .pd{font-size:.77rem;color:var(--dim);margin-top:.25rem;line-height:1.3}
+.rtp .s-clinch{color:var(--win)}.rtp .s-tie{color:var(--gold)}.rtp .s-help{color:#c3cad6}.rtp .s-out{color:var(--loss)}
+.rtpcbar{display:flex;height:.55rem;border-radius:.27rem;overflow:hidden;gap:2px}
+.rtpcleg{display:flex;flex-wrap:wrap;gap:.8rem;font-size:.83rem;margin-top:.35rem;font-weight:600}
+.rtpcleg span{display:inline-flex;align-items:center;gap:.35rem}
+.rtpcleg i{width:.55rem;height:.55rem;border-radius:.13rem;display:inline-block}
+.rtptb{margin-top:.8rem;border-top:1px solid var(--line);padding-top:.25rem}
+.rtptb button{width:100%;display:flex;justify-content:space-between;align-items:center;background:none;border:0;color:var(--text);font:inherit;font-weight:700;font-size:.93rem;padding:.55rem 0;cursor:pointer;min-height:2.9rem}
+.rtptb ol{margin:0;padding-left:1.35rem;font-size:.87rem}
+.rtptb li{margin-bottom:.25rem}
 .lb{width:100%;border-collapse:collapse;font-size:.95rem}.lb th{color:var(--dim);font-size:.72rem;font-weight:700;text-align:right;padding:.3rem .2rem;letter-spacing:.06em}.lb th:nth-child(2),.lb td:nth-child(2){text-align:left}
 .aitag{display:inline-block;margin-left:.3rem;padding:0 .28rem;border-radius:.25rem;background:#3a8dde;color:#fff;font-size:.62rem;font-weight:800;letter-spacing:.04em;vertical-align:.12em}
 .lb tr.bot td,.pg tr.bot td.n{color:#8fc3f5}.lb tr.bot{background:rgba(58,141,222,.08)}.pg tr.bot td{background:rgba(58,141,222,.08)}
@@ -1176,15 +1246,16 @@ function panelNFLStand(){
   if (!D.nflStand) return { title:'NFL Standings', html:'<div class="empty">Standings unavailable</div>' };
   const hg = hiddenGames('football/nfl');
   if (hg.length) return { title:'NFL Standings', html: hiddenBox(hg[0], 'Standings hidden until you reveal this game') };
+  const tgt = PHONE ? rtpTarget() : null;   // Road to the Playoffs goes under this division (phone only)
   const box = dv => `<div class="div"><h3>${esc(dv.name.toUpperCase())}</h3><table class="tnum">
     <tr><th>Team</th><th>W-L${dv.rows.some(r=>r.t)?'-T':''}</th><th>Diff</th><th>Strk</th></tr>
-    ${dv.rows.map(r => `<tr class="${myAbbr('football/nfl', r.abbr) ? 'mn' : ''}"${stSty('football/nfl', r.abbr)}><td>${logoImg(r.logo)}${esc(r.abbr)}</td><td>${r.w}-${r.l}${r.t?'-'+r.t:''}</td><td>${esc(r.diff)}</td><td>${esc(r.strk)}</td></tr>`).join('')}
+    ${dv.rows.map(r => `<tr class="${myAbbr('football/nfl', r.abbr) ? 'mn' : ''}"${stSty('football/nfl', r.abbr)}><td${dv === tgt ? ` style="box-shadow:inset .27rem 0 0 ${rtpGlow(r.abbr)};padding-left:.55rem"` : ''}>${logoImg(r.logo)}${esc(r.abbr)}</td><td>${r.w}-${r.l}${r.t?'-'+r.t:''}</td><td>${esc(r.diff)}</td><td>${esc(r.strk)}</td></tr>`).join('')}
   </table></div>`;
   // your conference first (NFC by default), then North, South, East, West
   const myConf = D.nflStand.find(dv => dv.rows.some(r => myAbbr('football/nfl', r.abbr)))?.name.slice(0,3) || 'NFC';
   const ord = n => (n.startsWith(myConf) ? 0 : 4) + Math.max(0, ['North','South','East','West'].findIndex(d => n.endsWith(d)));
   const divs = [...D.nflStand].sort((x,y) => ord(x.name) - ord(y.name));
-  return { title:'NFL Standings', html:`<div class="divs">${divs.map(box).join('')}</div>` };
+  return { title:'NFL Standings', html:`<div class="divs">${divs.map(dv => box(dv) + (dv === tgt ? rtpBox(dv) : '')).join('')}</div>` };
 }
 function panelNBAStand(){
   if (!D.nbaStand) return { title:'NBA Standings', html:'<div class="empty">Standings unavailable</div>' };
@@ -1268,6 +1339,194 @@ function sosPanel(list){
     <div class="sosl soshd"><span></span><span>OPP WIN %</span><span>HOME</span><span>B2B</span><i></i></div>
     ${calc.map(line).join('')}
     <div class="dim" style="font-size:.72rem;margin-top:.4rem">Teams within 5 games ahead, plus the next two behind. <span class="easy">Green</span> = easiest stretch, <span class="hard">red</span> = hardest.</div></div>`;
+}
+
+/* ---------------- Road to the Playoffs (phone) ----------------
+   Under your NFL division's standings: the rest of the division's schedule as a grid you can flip,
+   the projected finish, who controls their own path, remaining strength of schedule, and what the
+   board's players predict. Defaults: better current record wins (home team if even). Real results
+   lock in as games go final; live scores come from the minute-by-minute scoreboard (D.nfl). */
+const RTPC = { MIN: ['#b56cff', '#4f2683'], CHI: ['#ff7a33', '#c83803'], DET: ['#3db4ff', '#0076b6'], GB: ['#5fe07a', '#1f8a45'] };
+let RTPOPEN = false, RTPTB = false, RTPSAVE = 0, RTPM = null; D.rtp = {}; D.rtpBoard = null;
+const RTPSTAR = '<svg class="rtpstar" viewBox="0 0 10 10" aria-hidden="true"><path d="M5 .6l1.3 2.8 3 .3-2.3 2 .7 3L5 7.2 2.3 8.7l.7-3-2.3-2 3-.3z" fill="#fff"/></svg>';
+function rtpTarget(){
+  const st = D.nflStand || [];
+  return st.find(dv => dv.rows.some(r => myAbbr('football/nfl', r.abbr))) || st.find(dv => dv.name === 'NFC North') || null;
+}
+function rtpGlow(k){ const t = D.rtp[k] || {}; return RTPC[k]?.[0] || (t.color ? tglow({ color: t.color, alt: t.alt }) : 'var(--gold)'); }
+const rtpKey = dv => 'ysRtp:' + (D.rtpSeason || '') + ':' + dv.name;
+function rtpFlips(dv){ try { const f = JSON.parse(localStorage.getItem(rtpKey(dv)) || '{}'); return f && typeof f === 'object' ? f : {}; } catch(e){ return {}; } }
+function rtpSetFlips(dv, f){ try { localStorage.setItem(rtpKey(dv), JSON.stringify(f)); } catch(e){} }
+async function loadRTP(dv){
+  const todo = dv.rows.filter(r => r.id && !(D.rtp[r.abbr]?.games && Date.now() - D.rtp[r.abbr].at < 3600e3) && !D.rtp[r.abbr]?.loading);
+  if (!todo.length) return;
+  todo.forEach(r => D.rtp[r.abbr] = { ...(D.rtp[r.abbr] || {}), loading: true });
+  await Promise.all(todo.map(async r => {
+    try {
+      const j = await getJSON(`${API}football/nfl/teams/${r.id}/schedule`);
+      if (j.season?.year) D.rtpSeason = j.season.year;
+      const tm = j.team || {};
+      const sc = x => { const s = x?.score; const v = s && typeof s === 'object' ? (s.value ?? s.displayValue) : s; return v == null || v === '' ? null : +v; };
+      const games = (j.events || []).map(ev => { const c = ev.competitions?.[0] || {}, cs = c.competitors || [];
+        const h = cs.find(x => x.homeAway === 'home'), a = cs.find(x => x.homeAway === 'away'), st = c.status?.type || {};
+        return { id: String(ev.id), wk: ev.week?.number, a: a?.team?.abbreviation, h: h?.team?.abbreviation, as: sc(a), hs: sc(h),
+          state: st.state || 'pre', done: !!st.completed, detail: st.shortDetail || '' }; }).filter(g => g.a && g.h && g.wk);
+      D.rtp[r.abbr] = { at: Date.now(), games, name: tm.name || tm.shortDisplayName || r.abbr, color: tm.color ? '#' + tm.color : '', alt: tm.alternateColor ? '#' + tm.alternateColor : '' };
+    } catch(e){ D.rtp[r.abbr] = { at: Date.now(), games: null }; }
+  }));
+  await loadRTPBoard(dv);
+  if (mTab === 'nfl' && !mDetail) mobileRender(true);
+}
+const rtpSB = () => SB.replace(/\/picks$/, '/rtp_scenarios');
+async function loadRTPBoard(dv){
+  if (!D.rtpSeason) return;
+  try {
+    const r = await fetch(`${rtpSB()}?select=user_name,champ&season=eq.${D.rtpSeason}&division=eq.${encodeURIComponent(dv.name)}`, { headers: { apikey: SBK }, cache: 'no-store' });
+    const j = r.ok ? await r.json() : null;
+    D.rtpBoard = Array.isArray(j) ? j : null;   // table missing or error: the board section stays hidden
+  } catch(e){ D.rtpBoard = null; }
+}
+function saveRTPBoard(dv){
+  if (!PNAME || !D.rtpSeason) return;
+  clearTimeout(RTPSAVE);
+  RTPSAVE = setTimeout(async () => {
+    const m = rtpModel(dv); if (!m) return;
+    try {
+      await fetch(rtpSB(), { method: 'POST', headers: { apikey: SBK, 'Content-Type': 'application/json', Prefer: 'resolution=merge-duplicates,return=minimal' },
+        body: JSON.stringify({ user_name: PNAME, season: D.rtpSeason, division: dv.name, champ: m.champ, picks: m.flips, updated_at: new Date().toISOString() }) });
+      await loadRTPBoard(dv);
+      if (mTab === 'nfl' && !mDetail) mobileRender(true);
+    } catch(e){}
+  }, 1500);
+}
+function rtpModel(dv){
+  const ks = dv.rows.map(r => r.abbr);
+  if (ks.some(k => !D.rtp[k]?.games)) return null;
+  const pct = {}; (D.nflStand || []).forEach(d => d.rows.forEach(r => { const n = r.w + r.l + r.t; pct[r.abbr] = n ? (r.w + r.t / 2) / n : 0; }));
+  const live = {}; (D.nfl || []).forEach(e => live[String(e.id)] = e);
+  const G = {};
+  ks.forEach(k => D.rtp[k].games.forEach(g => { if (!G[g.id]) G[g.id] = { ...g }; }));
+  Object.values(G).forEach(g => { const e = live[g.id]; if (!e) return;
+    const ta = e.teams.find(x => !x.home), th = e.teams.find(x => x.home);
+    g.state = e.state; g.done = e.completed || e.state === 'post'; g.detail = e.detail || g.detail;
+    if (ta?.score != null && ta.score !== '') g.as = +ta.score; if (th?.score != null && th.score !== '') g.hs = +th.score; });
+  const fin = g => g.done && g.as != null && g.hs != null;
+  const won = g => g.as > g.hs ? g.a : g.hs > g.as ? g.h : null;
+  const all = Object.values(G).sort((x, y) => x.wk - y.wk);
+  const cw = {}, cl = {}, ct = {}; ks.forEach(k => { cw[k] = cl[k] = ct[k] = 0; });
+  all.filter(fin).forEach(g => [g.a, g.h].forEach(k => { if (!(k in cw)) return; const w = won(g); if (!w) ct[k]++; else if (w === k) cw[k]++; else cl[k]++; }));
+  const open = all.filter(g => !fin(g));
+  if (!open.length) return { over: true };
+  const start = Math.min(D.nflWeek || 99, ...open.map(g => g.wk));
+  const weeks = [...new Set(all.filter(g => g.wk >= start).map(g => g.wk))].sort((a, b) => a - b);
+  const def = g => fin(g) ? won(g) : ((pct[g.h] ?? 0) >= (pct[g.a] ?? 0) ? g.h : g.a);
+  const flips = {}; const saved = rtpFlips(dv);
+  open.forEach(g => { const v = saved[g.id]; if ((v === g.a || v === g.h) && v !== def(g)) flips[g.id] = v; });
+  const pick = g => fin(g) ? won(g) : (flips[g.id] || def(g));
+  const fw = { ...cw }, fl = { ...cl }, ft = { ...ct };
+  open.forEach(g => { const w = pick(g), l = w === g.h ? g.a : g.h; if (w in fw) fw[w]++; if (l in fl) fl[l]++; });
+  const rec = k => fw[k] + '-' + fl[k] + (ft[k] ? '-' + ft[k] : '');
+  const s = ks.slice().sort((x, y) => (fw[y] + ft[y] / 2) - (fw[x] + ft[x] / 2) || fl[x] - fl[y]);
+  const same = (a, b) => fw[a] === fw[b] && fl[a] === fl[b] && ft[a] === ft[b];
+  const tieTop = same(s[0], s[1]), tied = s.filter(k => same(k, s[0]));
+  const name = k => D.rtp[k]?.name || k, logo = k => dv.rows.find(r => r.abbr === k)?.logo || '';
+  const rem = k => open.filter(g => g.a === k || g.h === k);
+  // who controls their path (real results only): win out vs. each rival's best case
+  const cpct = k => { const n = cw[k] + cl[k] + ct[k]; return n ? (cw[k] + ct[k] / 2) / n : 0; };
+  const byStand = ks.slice().sort((x, y) => cpct(y) - cpct(x));
+  const paths = ks.map(k => {
+    const mx = cw[k] + rem(k).length; let best = -1, bk = '', out = false;
+    byStand.filter(y => y !== k).forEach(y => { const b = cw[y] + rem(y).filter(g => g.a !== k && g.h !== k).length;
+      if (b > best){ best = b; bk = y; } if (mx < cw[y]) out = true; });
+    const [st, cls, txt, r] = out ? ['Out', 's-out', "Can't catch the leader", 4]
+      : mx > best ? ['Controls', 's-clinch', `Win out = ${dv.name.split(' ')[1]} title`, 1]
+      : mx === best ? ['Tie at worst', 's-tie', 'Win out = at least a tie', 2]
+      : ['Needs help', 's-help', `Max ${mx} wins, ${bk} can reach ${best}`, 3];
+    return { k, st, cls, txt, r, mx };
+  }).sort((a, b) => a.r - b.r || b.mx - a.mx);
+  // swing games: remaining division games between two teams within 2 games of first
+  const lead = byStand[0], gbk = k => ((cw[lead] - cw[k]) + (cl[k] - cl[lead])) / 2;
+  const swing = g => ks.includes(g.a) && ks.includes(g.h) && gbk(g.a) <= 2 && gbk(g.h) <= 2;
+  // strength of what's left: remaining opponents' win %
+  const sos = {}; ks.forEach(k => { const r = rem(k); sos[k] = r.length ? r.reduce((a, g) => a + (pct[g.h === k ? g.a : g.h] ?? 0), 0) / r.length : null; });
+  const sv = ks.map(k => sos[k]).filter(v => v != null), hiS = Math.max(...sv), loS = Math.min(...sv);
+  return { ks, G, all, open, weeks, def, pick, fin, won, flips, fw, fl, ft, rec, s, same, tieTop, tied, name, logo, paths, swing, sos, hiS, loS,
+    champ: tieTop ? null : s[0], changed: Object.keys(flips).length > 0 };
+}
+function rtpQ(d){ if (/half/i.test(d)) return 'Half'; if (/OT/.test(d)) return 'OT'; const m = (d || '').match(/(\d)(st|nd|rd|th)/); return m ? 'Q' + m[1] : ''; }
+function rtpBox(dv){
+  loadRTP(dv);
+  const m = rtpModel(dv); RTPM = m ? { dv, m } : null;
+  const div = dv.name.split(' ')[1] || '', conf = dv.name.slice(0, 3);
+  if (!m) return `<div class="rtp" style="--rl:var(--gold)"><h3>ROAD TO THE PLAYOFFS</h3><div class="dim" style="font-size:.85rem;margin-top:.3rem">Loading schedules…</div></div>`;
+  if (m.over) return '';
+  const { s, tieTop, tied, name, logo, rec } = m;
+  const lc = tieTop ? 'var(--gold)' : rtpGlow(s[0]);
+  const names = tied.map(name).join(' and ');
+  const sum = tieTop ? `${names} tie at ${rec(s[0])}` : `${name(s[0])} win the ${div} at ${rec(s[0])}`;
+  let h = `<div class="rtp" style="--rl:${lc}"><button class="rtph" data-rtp="open" aria-expanded="${RTPOPEN}"><div><h3>ROAD TO THE PLAYOFFS</h3>
+    <div class="rtpsum">${m.changed ? 'Your call' : 'Default'}: ${esc(sum)}</div></div><i class="rtpchev">${RTPOPEN ? '▾' : '›'}</i></button>`;
+  if (!RTPOPEN) return h + '</div>';
+  h += `<div class="rtpbar"><p>Better record wins (home team if even). Tap a game to flip it.</p>${m.changed ? '<button data-rtp="reset">Reset</button>' : ''}</div>`;
+  const cols = dv.rows.map(r => r.abbr);
+  h += '<div class="rtpg"><div></div>' + cols.map(k => `<div class="rtphd" style="--tg:${rtpGlow(k)}">${logoImg(logo(k))}</div>`).join('');
+  m.weeks.forEach(wk => {
+    h += `<div class="rtpwk">${wk}</div>`;
+    cols.forEach(k => {
+      const g = m.all.find(x => x.wk === wk && (x.a === k || x.h === k));
+      if (!g){ h += '<div class="rtpc bye"><span class="rtpop">Bye</span></div>'; return; }
+      const home = g.h === k, op = home ? g.a : g.h, fin = m.fin(g), w = m.pick(g);
+      const res = w === k ? 'W' : w ? 'L' : 'T', mine = home ? g.hs : g.as, theirs = home ? g.as : g.hs;
+      const isLive = !fin && g.state === 'in' && mine != null;
+      const score = fin ? `F ${mine}-${theirs}` : isLive ? `<i class="rtpdot"></i>${rtpQ(g.detail)} ${mine}-${theirs}` : '';
+      const cls = ['rtpc', res, m.ks.includes(op) ? 'dv' : '', !fin && m.flips[g.id] ? 'mod' : '', fin ? 'fin' : '', isLive ? 'live ' + (mine > theirs ? 'up' : mine < theirs ? 'dn' : '') : ''].join(' ');
+      const lbl = `${name(k)} ${home ? 'vs' : 'at'} ${op}, ${res === 'W' ? 'win' : res === 'L' ? 'loss' : 'tie'}${fin ? ', final' : ', tap to flip'}`;
+      h += `<button class="${cls}" ${fin ? 'disabled' : `data-rtpg="${esc(g.id)}"`} aria-label="${esc(lbl)}">${!fin && m.swing(g) ? RTPSTAR : ''}<span class="rtpop">${home ? 'vs' : '@'} ${esc(op)}</span>${score ? `<span class="rtpsc">${score}</span>` : ''}<span class="rtpwl">${res}</span></button>`;
+    });
+  });
+  h += '<div></div>' + cols.map(k => `<div class="rtptot" style="color:${rtpGlow(k)}">${rec(k)}</div>`).join('');
+  const f3 = v => v == null ? '–' : v.toFixed(3).replace(/^0/, '');
+  h += '<div class="rtpsl">Opp win % left</div>' + cols.map(k => `<div class="rtpsv"><b>${f3(m.sos[k])}</b><small>${m.hiS === m.loS || m.sos[k] == null ? '' : m.sos[k] === m.hiS ? 'hardest' : m.sos[k] === m.loS ? 'easiest' : ''}</small></div>`).join('') + '</div>';
+  h += `<div class="rtpleg"><span><i class="rtpsw" style="border:1.5px dashed #c3cad6"></i>Division game</span><span><svg width="11" height="11" viewBox="0 0 10 10" aria-hidden="true"><path d="M5 .6l1.3 2.8 3 .3-2.3 2 .7 3L5 7.2 2.3 8.7l.7-3-2.3-2 3-.3z" fill="#fff"/></svg>Swing game</span><span><i class="rtpsw" style="border:2px solid var(--gold)"></i>Your change</span></div>`;
+  // how it shakes out
+  const wins = k => m.fw[k] + m.ft[k] / 2;
+  const wc = w => w >= 11 ? 'Strong wild card shot' : w >= 10 ? 'In the wild card hunt' : w >= 9 ? 'Wild card bubble' : 'Likely out of the playoffs';
+  let place = 0;
+  h += '<p class="rtplbl">HOW IT SHAKES OUT</p><div class="rtpfin">' + s.map((k, i) => {
+    if (i === 0 || !m.same(k, s[i - 1])) place = i + 1;
+    const champ = i === 0 && !tieTop;
+    const tg = tieTop && m.same(k, s[0]) ? 'Tied for the lead; loser chases a wild card' : champ ? 'Division champion' : wc(wins(k));
+    return `<div class="rtpf${champ ? ' champ' : ''}" style="--tg:${rtpGlow(k)}"><div class="pl">${place}</div><div><div class="nm">${logoImg(logo(k))}${esc(name(k))}</div><div class="tg">${tg}</div></div><div class="rc">${rec(k)}</div></div>`;
+  }).join('') + '</div>';
+  if (tieTop) h += `<div class="rtptie"><b>${esc(names)}</b> finish tied at ${rec(s[0])}. The title goes to the tiebreaker.</div>`;
+  h += `<p class="rtpnote">The ${conf}'s 3 wild cards go to the best teams that don't win their division. 11 wins is nearly always enough, 10 usually, 9 is the bubble.</p>`;
+  // who controls their path
+  h += '<p class="rtplbl" style="margin-top:1.15rem">WHO CONTROLS THEIR PATH</p><div class="rtppaths">' + m.paths.map(p =>
+    `<div class="rtppt" style="--tg:${rtpGlow(p.k)}"><div class="ph">${logoImg(logo(p.k))}<span class="ps ${p.cls}">${p.st}</span></div><div class="pd">${esc(p.txt)}</div></div>`).join('') + '</div>';
+  // board picks
+  const bd = (Array.isArray(D.rtpBoard) ? D.rtpBoard : []).filter(r => r.champ && m.ks.includes(r.champ));
+  if (bd.length >= 2){
+    const n = {}; bd.forEach(r => n[r.champ] = (n[r.champ] || 0) + 1);
+    const cs = Object.entries(n).sort((a, b) => b[1] - a[1]);
+    h += `<p class="rtplbl" style="margin-top:1.15rem">BOARD PICKS TO WIN THE ${esc(div.toUpperCase())}</p><div class="rtpcbar">${cs.map(([k, c]) => `<span style="flex:${c};background:${rtpGlow(k)}"></span>`).join('')}</div>
+      <div class="rtpcleg">${cs.map(([k, c]) => `<span><i style="background:${rtpGlow(k)}"></i>${esc(name(k))} ${c}</span>`).join('')}</div>`;
+  }
+  const tb = ['Head-to-head', 'Division record', 'Common games record', 'Conference record', 'Strength of victory', 'Strength of schedule',
+    'Points scored and allowed rank, conference', 'Points scored and allowed rank, all teams', 'Net points, common games', 'Net points, all games', 'Net touchdowns, all games', 'Coin toss'];
+  h += `<div class="rtptb"><button data-rtp="tb" aria-expanded="${RTPTB}"><span>Tiebreaker rules</span><i class="rtpchev">${RTPTB ? '▾' : '›'}</i></button>${RTPTB ? `<ol>${tb.map(x => `<li>${x}</li>`).join('')}</ol>` : ''}</div>`;
+  return h + '</div>';
+}
+function rtpClick(t){
+  const a = t.dataset.rtp, id = t.dataset.rtpg;
+  if (a === 'open'){ RTPOPEN = !RTPOPEN; mobileRender(true); return; }
+  if (a === 'tb'){ RTPTB = !RTPTB; mobileRender(true); return; }
+  if (!RTPM) return;
+  const { dv, m } = RTPM;
+  if (a === 'reset'){ rtpSetFlips(dv, {}); saveRTPBoard(dv); mobileRender(true); return; }
+  const g = id && m.G[id]; if (!g || m.fin(g)) return;
+  const f = { ...m.flips }, nw = m.pick(g) === g.h ? g.a : g.h;
+  if (nw === m.def(g)) delete f[id]; else f[id] = nw;
+  rtpSetFlips(dv, f); saveRTPBoard(dv); mobileRender(true);
 }
 
 /* wrestling helpers */
@@ -2702,7 +2961,7 @@ function closeGame(){ mDetail = null; mobileRender(); }
 window.addEventListener('popstate', () => { if (mDetail) closeGame(); });
 document.addEventListener('click', ev => {
   if (!PHONE) return;
-  const t = ev.target.closest('[data-remind],[data-pklg2],[data-sos],[data-sosn],[data-bxs],[data-join],[data-joinno],[data-bet],[data-install],[data-installx],[data-pick],[data-pkdone],[data-pklg],[data-pkt],[data-pkrm],[data-pkshare],[data-pkmn],[data-shield],[data-reveal],[data-tab],[data-back],[data-gid],[data-mn]');
+  const t = ev.target.closest('[data-rtp],[data-rtpg],[data-remind],[data-pklg2],[data-sos],[data-sosn],[data-bxs],[data-join],[data-joinno],[data-bet],[data-install],[data-installx],[data-pick],[data-pkdone],[data-pklg],[data-pkt],[data-pkrm],[data-pkshare],[data-pkmn],[data-shield],[data-reveal],[data-tab],[data-back],[data-gid],[data-mn]');
   if (!t) return;
   if (t.dataset.remind){
     if (REMBUSY) return; REMBUSY = true; mobileRender(true);
@@ -2722,6 +2981,7 @@ document.addEventListener('click', ev => {
     saveBets(); pushBet(id); mobileRender(true); return;
   }
   if (t.dataset.pklg2){ PKLG = t.dataset.pklg2; try { localStorage.setItem('ysPkLg', PKLG); } catch(e){} BOARDAT = 0; loadBoard().then(() => { if (mTab === 'pk' && !mDetail) mobileRender(true); }); mobileRender(true); return; }
+  if (t.dataset.rtp || t.dataset.rtpg){ rtpClick(t); return; }
   if (t.dataset.sosn){ SOSN = +t.dataset.sosn; mobileRender(true); return; }
   if (t.dataset.sos){ SOSOPEN[t.dataset.sos] = !SOSOPEN[t.dataset.sos]; mobileRender(true); return; }
   if (t.dataset.bxs){ const [a, l] = t.dataset.bxs.split('|'); if (BXSORT[a] === l) delete BXSORT[a]; else BXSORT[a] = l; mobileRender(true); return; }
