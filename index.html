@@ -1431,12 +1431,45 @@ function rtpModel(dv){
   // who controls their path (real results only): win out vs. each rival's best case
   const cpct = k => { const n = cw[k] + cl[k] + ct[k]; return n ? (cw[k] + ct[k] / 2) / n : 0; };
   const byStand = ks.slice().sort((x, y) => cpct(y) - cpct(x));
+  // if a team wins out and rivals tie it, every game for the tied teams is decided, so the record-based
+  // division tiebreakers can be run: head-to-head, division, common games, conference (multi-team rules,
+  // restarting at step 1 when a team drops out). Later steps depend on other teams: left as undecided.
+  const conf = {}; (D.nflStand || []).forEach(d => d.rows.forEach(r => conf[r.abbr] = d.name.slice(0, 3)));
+  const gamesOf = t => all.filter(g => g.a === t || g.h === t);
+  const tieBreak = (X, S) => {
+    const res = (t, g) => { if (fin(g)){ const w = won(g); return w === t ? 1 : w ? 0 : .5; } const o = g.a === t ? g.h : g.a; return t === X ? 1 : o === X ? 0 : 1; };
+    const pctVs = (t, ok) => { const gs = gamesOf(t).filter(g => ok(g.a === t ? g.h : g.a)); return gs.length ? gs.reduce((a, g) => a + res(t, g), 0) / gs.length : 0; };
+    const opps = t => new Set(gamesOf(t).map(g => g.a === t ? g.h : g.a));
+    const run = M => {
+      const common = [...opps(M[0])].filter(o => !M.includes(o) && M.every(t => opps(t).has(o)));
+      const steps = [t => pctVs(t, o => M.includes(o)), t => pctVs(t, o => ks.includes(o)), t => pctVs(t, o => common.includes(o)), t => pctVs(t, o => conf[o] === conf[t])];
+      for (const f of steps){
+        const v = M.map(f), hi = Math.max(...v), top = M.filter((t, i) => v[i] > hi - 1e-9);
+        if (top.length === M.length) continue;
+        if (!top.includes(X)) return false;
+        return top.length === 1 ? true : run(top);
+      }
+      return null;
+    };
+    return run([X, ...S]);
+  };
+  const meet = (y, z) => open.some(g => (g.a === y && g.h === z) || (g.a === z && g.h === y));
   const paths = ks.map(k => {
-    const mx = cw[k] + rem(k).length; let best = -1, bk = '', out = false;
+    const mx = cw[k] + rem(k).length; let best = -1, bk = '', out = false; const tie = [];
     byStand.filter(y => y !== k).forEach(y => { const b = cw[y] + rem(y).filter(g => g.a !== k && g.h !== k).length;
-      if (b > best){ best = b; bk = y; } if (mx < cw[y]) out = true; });
+      if (b > best){ best = b; bk = y; } if (b === mx) tie.push(y); if (mx < cw[y]) out = true; });
+    let tb = null, lose = '';
+    if (!out && mx === best){
+      // every group of rivals that could all finish level with this team (two that still play each other can't both)
+      const rs = [];
+      for (let n = 1; n < 1 << tie.length; n++){ const S = tie.filter((_, i) => n >> i & 1);
+        if (S.every((y, i) => S.slice(i + 1).every(z => !meet(y, z)))) rs.push([S, tieBreak(k, S)]); }
+      const l = rs.find(([, r]) => r === false); if (l) lose = l[0].join(' and ');
+      tb = l ? false : rs.every(([, r]) => r === true) ? true : null;
+    }
     const [st, cls, txt, r] = out ? ['Out', 's-out', "Can't catch the leader", 4]
-      : mx > best ? ['Controls', 's-clinch', `Win out = ${dv.name.split(' ')[1]} title`, 1]
+      : mx > best || tb === true ? ['Controls', 's-clinch', `Win out = ${dv.name.split(' ')[1]} title`, 1]
+      : tb === false ? ['Needs help', 's-help', `Could tie ${lose} and lose the tiebreaker`, 3]
       : mx === best ? ['Tie at worst', 's-tie', 'Win out = at least a tie', 2]
       : ['Needs help', 's-help', `Max ${mx} wins, ${bk} can reach ${best}`, 3];
     return { k, st, cls, txt, r, mx };
