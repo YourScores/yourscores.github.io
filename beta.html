@@ -1377,7 +1377,7 @@ function h2hBox(a, h){
     return `<div class="h2hr"><span class="s ${up(ra, rh)}"><b class="tnum">${ntrFmt(k, fa[k])}</b><small>${ordN(ra)}</small></span><span class="m">${name}<br><span style="font-weight:400;font-size:.68rem">${unit}</span></span><span class="s ${up(rh, ra)}"><b class="tnum">${ntrFmt(k, fh[k])}</b><small>${ordN(rh)}</small></span></div>`;
   }).join('');
   return `<div class="h2hh"><span>${logoImg(a.logo)}${esc(a.abbr)}</span><span></span><span>${esc(h.abbr)}${logoImg(h.logo)}</span></div>${rows}
-    <div class="dim" style="font-size:.72rem;margin-top:.4rem">Season averages, league rank of 30. Green = better rank.</div>`;
+    <div class="dim" style="font-size:.72rem;margin-top:.4rem">Full season so far, against all opponents. Not just games between these two teams. League rank of 30; green = better rank.</div>`;
 }
 
 /* ---------------- NBA strength of schedule: next 5 or 10 ----------------
@@ -1439,10 +1439,10 @@ function sosAll(){
 }
 const sosHead = () => `<button class="nblh" data-sosbox="1" aria-expanded="${SOSBOX}"><div><h3>STRENGTH OF SCHEDULE</h3></div><i class="rtpchev">${SOSBOX ? '▾' : '›'}</i></button>`;
 function sosPanel(list){
-  if (!SOSBOX) return `<div class="box sos">${sosHead()}</div>`;
+  if (!SOSBOX) return `<div class="nbl sos">${sosHead()}</div>`;
   loadSOS(list);
   const calc = list.map(x => ({ ...x, c: sosCalc(x.r.abbr, SOSN) }));
-  if (calc.some(x => !x.c)) return `<div class="box sos">${sosHead()}<div class="dim">Loading schedules…</div></div>`;
+  if (calc.some(x => !x.c)) return `<div class="nbl sos">${sosHead()}<div class="dim">Loading schedules…</div></div>`;
   // standings order; the easiest and hardest stretches get colored
   const opps = calc.map(x => x.c.opp).filter(v => v != null), lo = Math.min(...opps), hi = Math.max(...opps);
   const oc = v => v == null || lo === hi ? '' : v === lo ? 'easy' : v === hi ? 'hard' : '';
@@ -1450,7 +1450,7 @@ function sosPanel(list){
     return `<div class="sosl ${x.me ? 'me' : ''}" data-sos="${esc(x.r.abbr)}"><span class="sost">${logoImg(x.r.logo)}${esc(x.r.abbr)}<small>${x.r.w}-${x.r.l}</small></span>
       <span><b class="${oc(c.opp)}">${pct3(c.opp)}</b></span><span><b>${c.home}</b></span><span><b>${c.b2b}</b></span><i>${open ? '▾' : '›'}</i></div>` +
       (open ? `<div class="sosx">${c.rows.map(g => `<div><span>${fmt(new Date(g.date), { weekday: 'short', month: 'numeric', day: 'numeric' })}</span><span>${g.home ? 'vs' : '@'} ${esc(g.opp)}</span><span>${pct3(g.p)}</span><span>${g.b2b ? '<em>B2B</em>' : ''}</span></div>`).join('')}</div>` : ''); };
-  return `<div class="box sos">${sosHead()}
+  return `<div class="nbl sos">${sosHead()}
     <div class="sosh"><span><button class="${SOSN === 5 ? 'on' : ''}" data-sosn="5">Next 5</button><button class="${SOSN === 10 ? 'on' : ''}" data-sosn="10">Next 10</button></span><small class="dim">Tap a team for its games</small></div>
     <div class="sosl soshd"><span></span><span>OPP WIN %</span><span>HOME</span><span>B2B</span><i></i></div>
     ${calc.map(line).join('')}
@@ -1926,7 +1926,7 @@ function panelGame(g){
         : `${c1}<div class="box"><h3>GAME LEADERS</h3>${leadersBox(sum, e, 'Leaders not available')}</div><div class="box">${PHONE && !g.path.includes('basketball') ? `<h3>SCORING</h3>${scoringBox(sum, 0, false, g.path)}<h3 style="margin-top:1rem">TOP PERFORMERS</h3>` : '<h3>TOP PERFORMERS</h3>'}${performersBox(sum, e)}</div>`);
   }
   // season averages and league ranks, both teams: before, during and after the game (phone NBA)
-  if (PHONE && g.path === 'basketball/nba') cols += `<div class="box"><h3>HEAD TO HEAD · SEASON</h3>${h2hBox(a, h)}</div>`;
+  if (PHONE && g.path === 'basketball/nba') cols += `<div class="box"><h3>SEASON AVERAGES + RANK</h3>${h2hBox(a, h)}</div>`;
   // picks sit on top before tipoff (time to pick); during and after the game they move to the bottom
   if (PHONE) cols = e.state === 'pre' ? picksBox(e, sum, g.path) + cols : cols + picksBox(e, sum, g.path);
   const isMN = CFG.mnTeams.some(t => e.teams.some(x => x.id === t.id && t.path === g.path));
