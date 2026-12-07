@@ -405,7 +405,7 @@ tr.cut td{border-bottom:2px dashed var(--line)}
 .sosl .sost{display:flex;align-items:center;gap:.35rem;text-align:left;font-weight:800}.sosl .sost img{width:1.3rem;height:1.3rem;object-fit:contain}.sosl .sost small{color:var(--dim);font-weight:600;font-size:.72rem}
 .sosl b{display:block;font-size:1rem}.sosl small{color:var(--dim);font-size:.65rem}.sosl i{color:var(--dim);font-style:normal}.sosl.me .sost{color:var(--gold)}
 .sosx{padding:.1rem 0 .5rem 1.7rem;font-size:.82rem}.sosx div{display:grid;grid-template-columns:5.5rem 1fr 3rem 2.5rem;padding:.15rem 0;color:var(--dim)}.sosx div span:nth-child(2){color:var(--txt,#fff)}.sosx em{font-style:normal;color:#ff9b5b;font-weight:800;font-size:.7rem}
-/* NBA league leaders: collapsible, above the phone NBA standings */
+/* NBA Top Player Rankings (league leaders): collapsible, above the phone NBA standings */
 .nbl{background:var(--panel);border-radius:.6rem;padding:.75rem .85rem;border:1.5px solid var(--line);margin-bottom:.9rem;min-width:0}
 .nbl h3{font-size:.95rem;letter-spacing:.1em;margin:0;color:var(--gold)}
 .nblh{width:100%;display:flex;align-items:center;justify-content:space-between;gap:.6rem;background:none;border:0;padding:0;color:inherit;font:inherit;text-align:left;cursor:pointer;min-height:2.9rem}
@@ -417,7 +417,7 @@ tr.cut td{border-bottom:2px dashed var(--line)}
 .nbll.mn{background:color-mix(in srgb,var(--gl,var(--gold)) 22%,transparent);box-shadow:inset 0 0 0 1px var(--gl,var(--gold));font-weight:700}
 .nbll.far{margin-top:.15rem;border-top:1px dashed var(--line);border-radius:0 0 .4rem .4rem}
 .sos .nblh h3{margin:0}
-/* NBA team ranks (phone): same look as NBA Leaders */
+/* NBA Top Team Rankings (phone): same look as Top Player Rankings */
 .ntrl{display:grid;grid-template-columns:1.6rem 1fr 3.4rem;align-items:center;padding:.28rem .3rem;border-radius:.4rem;font-size:.92rem}
 .ntrl .nbr{color:var(--dim);font-size:.78rem}.ntrl .nbn{display:flex;align-items:center;gap:.35rem;min-width:0}.ntrl .nbn img{width:1.2rem;height:1.2rem;object-fit:contain;flex:none}
 .ntrl b{text-align:right}
@@ -1317,7 +1317,7 @@ function panelNBAStand(){
   return { title:'NBA Standings', html:`<div class="confs">${confs.map(c => box(c)).join('')}</div>` };
 }
 
-/* ---------------- NBA leaders (phone): top 5 per stat, your team's players highlighted ---------------- */
+/* ---------------- NBA Top Player Rankings (phone): top 5 per stat, your team's players highlighted ---------------- */
 const NBL_CATS = [['pts', 'POINTS', 'PPG'], ['reb', 'REBOUNDS', 'RPG'], ['ast', 'ASSISTS', 'APG'], ['tpm', '3-POINTERS MADE', '3PM'], ['stk', 'STEALS + BLOCKS', 'S+B']];
 function nblBox(){
   const L = D.nbaLead; if (!L || !L.length || hiddenGames('basketball/nba').length) return '';
@@ -1326,7 +1326,7 @@ function nblBox(){
   const R = {}; NBL_CATS.forEach(([k]) => R[k] = [...L].filter(x => x[k] != null).sort((a, b) => b[k] - a[k]));
   // each followed team's best player in a stat: [rank index, player], if the team has anyone ranked
   const best = (k, t) => { const i = R[k].findIndex(x => x.tid === String(t.id)); return i < 0 ? null : [i, R[k][i]]; };
-  let h = `<div class="nbl"><button class="nblh" data-nbl="1" aria-expanded="${NBLOPEN}"><div><h3>NBA LEADERS</h3></div><i class="rtpchev">${NBLOPEN ? '▾' : '›'}</i></button>`;
+  let h = `<div class="nbl"><button class="nblh" data-nbl="1" aria-expanded="${NBLOPEN}"><div><h3>TOP PLAYER RANKINGS</h3></div><i class="rtpchev">${NBLOPEN ? '▾' : '›'}</i></button>`;
   if (!NBLOPEN) return h + '</div>';
   const row = (x, i, k, far) => { const t = tmOf(x);
     return `<div class="nbll ${t ? 'mn' : ''} ${far ? 'far' : ''}"${t ? ` style="--gl:${tglow(t)}"` : ''}><span class="nbr tnum">${i + 1}</span><span class="nbn">${logoImg(x.logo)}<span>${esc(x.short || x.name)}</span></span><b class="tnum">${x[k].toFixed(1)}</b></div>`; };
@@ -1339,8 +1339,8 @@ function nblBox(){
   return h + '</div>';
 }
 
-/* ---------------- NBA team ranks (phone): top 5 teams per stat, your teams highlighted ----------------
-   Same layout as NBA Leaders. Rank 1 = best: for points allowed and turnovers that's the lowest.
+/* ---------------- NBA Top Team Rankings (phone): top 5 teams per stat, your teams highlighted ----------------
+   Same layout as Top Player Rankings. Rank 1 = best: for points allowed and turnovers that's the lowest.
    3PT rate (share of shots from three) is a style stat, ranked by volume. */
 const NTR_CATS = [['ppg', 'OFFENSE', 'PPG', 1, 1], ['opp', 'DEFENSE', 'PTS ALLOWED', 0, 1], ['tpar', '3PT RATE', '% OF SHOTS', 1, 1],
   ['tp', '3PT %', 'SHOOTING', 1, 1], ['stl', 'STEALS', 'SPG', 1, 1], ['tov', 'TURNOVERS', 'PER GAME', 0, 1]];
@@ -1354,7 +1354,7 @@ function ntrBox(){
   const T = D.nbaTeam; if (!T || !T.length || hiddenGames('basketball/nba').length) return '';
   const fol = CFG.mnTeams.filter(t => t.path === 'basketball/nba' && t.id).slice(0, 3);
   const tmOf = x => fol.find(t => String(t.id) === x.tid) || null;
-  let h = `<div class="nbl"><button class="nblh" data-ntr="1" aria-expanded="${NTROPEN}"><div><h3>TEAM RANKS</h3></div><i class="rtpchev">${NTROPEN ? '▾' : '›'}</i></button>`;
+  let h = `<div class="nbl"><button class="nblh" data-ntr="1" aria-expanded="${NTROPEN}"><div><h3>TOP TEAM RANKINGS</h3></div><i class="rtpchev">${NTROPEN ? '▾' : '›'}</i></button>`;
   if (!NTROPEN) return h + '</div>';
   const row = (x, k, hi, far) => { const t = tmOf(x), r = ntrRank(k, hi, x.tid);
     return `<div class="ntrl ${t ? 'mn' : ''} ${far ? 'far' : ''}"${t ? ` style="--gl:${tglow(t)}"` : ''}><span class="nbr tnum">${r}</span><span class="nbn">${logoImg(x.logo)}<span>${esc(x.abbr)}</span></span><b class="tnum">${ntrFmt(k, x[k])}</b></div>`; };
@@ -1431,7 +1431,7 @@ function sosCalc(abbr, n){
   return { n: up.length, opp: k ? sum / k : null, home: up.filter(g => g.home).length, b2b, rows };
 }
 function sosBox(conf){ return sosGroups(conf).map(sosPanel).join(''); }
-// phone NBA tab: strength of schedule sits with NBA Leaders and Team Ranks, above the standings (your conference first)
+// phone NBA tab: strength of schedule sits with Top Player Rankings and Top Team Rankings, above the standings (your conference first)
 function sosAll(){
   if (!PHONE || !D.nbaStand || hiddenGames('basketball/nba').length) return '';
   const mineC = c => c.rows.some(r => myAbbr('basketball/nba', r.abbr)) ? 2 : /west/i.test(c.name) ? 1 : 0;
