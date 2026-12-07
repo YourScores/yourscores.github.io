@@ -209,6 +209,21 @@ tr.cut td{border-bottom:2px dashed var(--line)}
 .ld .lv{margin-left:auto}
 .ld.inj{display:grid;grid-template-columns:1fr 3rem 9rem}
 .ld.inj .lv{text-align:right}
+.ld.inj.tap{cursor:pointer;min-height:44px;align-items:center}
+.ld.inj.tap .lv::after{content:"";display:inline-block;width:.4rem;height:.4rem;border-right:2px solid var(--dim);border-bottom:2px solid var(--dim);transform:rotate(45deg);margin:0 .1rem .2rem .5rem}
+.ld.inj.tap.open .lv::after{transform:rotate(-135deg);margin-bottom:-.1rem}
+.injd{padding:.3rem 0 .8rem;border-bottom:1px solid var(--line);white-space:normal}
+.injd .ib{font-size:1.1rem;font-weight:700}
+.injd .est{font-size:.75rem;font-weight:700;color:#07090d;background:var(--gold);border-radius:4px;padding:0 .3rem;margin-left:.4rem;vertical-align:.1rem}
+.injd .il,.injd .ia{color:var(--dim);font-size:.9rem}.injd .ia{margin-top:.4rem}.injd .ia.old{color:#ffb347}
+.injd .iq{font-size:.9rem;color:var(--dim);border-left:2px solid var(--line);padding-left:.5rem;margin-top:.5rem}
+.itl{position:relative;height:2.6rem;margin:.7rem .3rem 0}
+.itl .iax{position:absolute;left:0;right:0;top:.9rem;height:2px;background:var(--line)}
+.itl .iwn{position:absolute;top:.45rem;height:1.1rem;background:rgba(255,198,47,.2);border:1px dashed var(--gold);border-radius:4px}
+.itl .idt{position:absolute;top:.6rem;width:.75rem;height:.75rem;margin-left:-.375rem;border-radius:50%;background:var(--loss);border:2px solid #000;padding:0}
+.itl .idt.p{background:#555}.itl .idt.f{background:#000;border-color:var(--win)}
+.itl.sm .idt{width:.5rem;height:.5rem;margin-left:-.25rem;top:.72rem;border-width:1px}
+.itl .ilb{position:absolute;top:1.6rem;left:0;font-size:.75rem;color:var(--dim)}.itl .ilb.r{left:auto;right:0}
 .ld2 .lw{white-space:normal}
 .ld2 small{display:block;color:var(--dim);font-weight:500;font-size:.95rem}
 .kv{display:flex;justify-content:space-between;font-size:1.15rem;padding:.15rem 0}
@@ -852,7 +867,8 @@ async function fetchSummary(e, path){
         wx: s.gameInfo?.weather?.temperature != null ? { temp: s.gameInfo.weather.temperature, text: '' } : null,
         drive: s.drives?.current ? { team: s.drives.current.team?.abbreviation || '', desc: s.drives.current.description || '' } : null,
         injuries: (s.injuries || []).map(t => ({ abbr: t.team?.abbreviation, list: (t.injuries || []).map(x => ({
-          who: x.athlete?.shortName || x.athlete?.displayName || '', pos: x.athlete?.position?.abbreviation || '', status: x.status || x.type?.description || '' })) })),
+          who: x.athlete?.shortName || x.athlete?.displayName || '', pos: x.athlete?.position?.abbreviation || '', status: x.status || x.type?.description || '',
+          aid: String(x.athlete?.id || ''), full: x.athlete?.displayName || '', at: x.date || '', body: x.details?.type || '', ret: x.details?.returnDate || '' })) })),
         // team stat comparison, by label
         stats: (s.boxscore?.teams || []).map(t => ({ abbr: t.team?.abbreviation, s: Object.fromEntries((t.statistics || []).map(x => [x.label || x.name, x.displayValue])) })),
         // top individual performers from the box score (basketball/hockey style tables)
@@ -1932,11 +1948,97 @@ function scoringBox(sum, max, live, path = ''){
   const list = PHONE ? (live ? [...sp].reverse() : sp) : sp.slice(-(max || 7)).reverse();
   return list.map(p => `<div class="sp"><span class="sq">${per(p)} ${esc(p.clock)}</span><span class="st2">${esc(p.team)} ${esc(p.type)}</span><span class="stx">${esc(p.text)}</span><span class="ss tnum">${p.a ?? ''}-${p.h ?? ''}</span></div>`).join('');
 }
-function injuryBox(sum, t, max){
+function injuryBox(sum, t, max, gid, path){
   const L = (sum?.injuries || []).find(x => x.abbr === t.abbr)?.list || [];
   const rel = L.filter(x => /out|doubt|question|injured reserve/i.test(x.status)).slice(0, max || 6);
-  return `<div class="ldTeam"><div class="ldHdr" style="border-color:${t.color}">${logoImg(t.logo)}${esc(t.abbr)}</div>${rel.length ? rel.map(x =>
-    `<div class="ld inj"><span class="lw">${esc(x.who)}</span><span class="lc">${esc(x.pos)}</span><span class="lv ${/out|reserve/i.test(x.status) ? 'L' : 'T'}">${esc(x.status)}</span></div>`).join('') : '<div class="dim">None listed</div>'}</div>`;
+  const tap = PHONE && gid && path;
+  return `<div class="ldTeam"><div class="ldHdr" style="border-color:${t.color}">${logoImg(t.logo)}${esc(t.abbr)}</div>${rel.length ? rel.map(x => {
+    const k = `${gid}|${path}|${t.id}|${x.aid || x.full}`, open = tap && INJOPEN.has(k);
+    return `<div class="ld inj${tap ? ' tap' : ''}${open ? ' open' : ''}"${tap ? ` data-inj="${esc(k)}"` : ''}><span class="lw">${esc(x.who)}</span><span class="lc">${esc(x.pos)}</span><span class="lv ${/out|reserve/i.test(x.status) ? 'L' : 'T'}">${esc(x.status)}</span></div>${open ? injDetail(x, path, t.id) : ''}`; }).join('') : '<div class="dim">None listed</div>'}</div>`;
+}
+/* injury timelines: tap a player for when the note is from and what its timeline means in dates and games */
+const INJOPEN = new Set(); D.injN = {}; D.injAt = {}; D.tsch = {};
+async function loadInjNotes(path){
+  if (Date.now() - (D.injAt[path] || 0) < 15*60e3) return;
+  try {
+    const j = await getJSON(`${API}${path}/injuries`), m = {};
+    (j.injuries || []).forEach(t => (t.injuries || []).forEach(x => {
+      const n = x.athlete?.displayName; if (!n) return;
+      m[t.id + '|' + n] = m[n] = { s: x.shortComment || '', l: x.longComment || '', at: x.date || '', ret: x.details?.returnDate || '' };
+    }));
+    D.injN[path] = m; D.injAt[path] = Date.now();
+  } catch(e){}
+}
+async function loadTSched(path, tid){
+  const k = path + '|' + tid;
+  if (D.tsch[k]) return;
+  const mn = CFG.mnTeams.find(t => t.path === path && String(t.id) === String(tid) && t.events?.length);
+  if (mn){ D.tsch[k] = mn.events; return; }
+  try { const j = await getJSON(`${API}${path}/teams/${tid}/schedule`); D.tsch[k] = (j.events || []).map(norm); } catch(e){}
+}
+const NUMW = { one:1, two:2, three:3, four:4, five:5, six:6, seven:7, eight:8, nine:9, ten:10, eleven:11, twelve:12 };
+const MONS = ['january','february','march','april','may','june','july','august','september','october','november','december'];
+const dAdd = (d, n) => new Date(+d + n*864e5);
+// read a timeline out of the note text; returns { a, b, chk } dates, { season }, or null
+function injEst(txt, at){
+  const s = (txt || '').toLowerCase(), N = '(\\d+|' + Object.keys(NUMW).join('|') + ')', nv = w => NUMW[w] || +w;
+  if (/season-ending|(out|miss) for the (rest of the |remainder of the )?season|miss the (rest|remainder) of the season/.test(s)) return { season: 1 };
+  const chk = /re-?evaluat|reassess|re-?examin/.test(s), pre = '(?:in|for|miss|missing|out|least|another|approximately|about|roughly|around|next|sidelined|than)\\s+';
+  let m = s.match(new RegExp(pre + N + '\\s*(?:to|-|–|or)\\s*' + N + '\\s*(day|week|month)s?')), a, b, u;
+  if (m){ a = nv(m[1]); b = nv(m[2]); u = m[3]; }
+  else if ((m = s.match(new RegExp(pre + N + '\\s+(?:more\\s+|additional\\s+)?(day|week|month)s?')))){ a = b = nv(m[1]); u = m[2]; }
+  if (a && b >= a){ const k = u === 'day' ? 1 : u === 'week' ? 7 : 30; return { a: dAdd(at, a*k), b: dAdd(at, b*k), chk, least: /least/.test(m[0]) }; }
+  m = s.match(new RegExp('(?:target|return|back|aiming|expected)[^.]{0,50}?\\b(' + MONS.join('|') + ')\\b'));
+  if (m){ const mi = MONS.indexOf(m[1]); let y = at.getFullYear(); if (mi < at.getMonth()) y++; return { a: new Date(y, mi, 1), b: new Date(y, mi + 1, 0), chk, mon: m[1] }; }
+  return null;
+}
+const injDay = d => fmt(d, { weekday:'short', month:'short', day:'numeric' });
+const injMD = d => fmt(d, { month:'short', day:'numeric' });
+function injDetail(x, path, tid){
+  const N = D.injN[path], note = N ? (N[tid + '|' + x.full] || N[x.full]) : null;
+  const atS = note?.at && (!x.at || note.at > x.at) ? note.at : x.at, at = atS ? new Date(atS) : null, now = new Date();
+  const ev = (D.tsch[path + '|' + tid] || []).filter(e => e.date).slice().sort((p, q) => new Date(p.date) - new Date(q.date));
+  const next = ev.filter(e => new Date(e.date) > now), last = ev.filter(e => new Date(e.date) <= now).pop();
+  const opp = e => { const o = e.teams.find(t => String(t.id) !== String(tid)), me = e.teams.find(t => String(t.id) === String(tid)); return o ? (me?.home ? 'vs ' : 'at ') + o.abbr : ''; };
+  const ir = /reserve/i.test(x.status), retD = ir && x.ret ? new Date(x.ret + 'T00:00:00') : null;
+  const est = at ? injEst((note?.s || '') + ' ' + (note?.l || ''), at) : null;
+  let big = '', ln = '', isEst = false, win = null, back = null;
+  if (est?.season) big = 'Out for the season';
+  else if (est){
+    isEst = true; win = [est.a, est.b];
+    const v = est.chk ? 'Re-check' : 'Back';
+    big = est.mon ? (est.chk ? 'Re-check in ' : 'Back in ') + est.mon[0].toUpperCase() + est.mon.slice(1) + (est.chk ? '' : ' at the earliest')
+      : +est.a === +est.b ? (est.least && !est.chk ? `Back ${injDay(est.a)} at the earliest` : `${v} around ${injDay(est.a)}`) : `${v} around ${injMD(est.a)} to ${injMD(est.b)}`;
+    if (est.b < now) ln = 'That date has passed with no update.';
+    else { const n = next.filter(e => new Date(e.date) < est.a).length;
+      ln = n ? (est.chk ? `${n} game${n > 1 ? 's' : ''} before the re-check.` : `Misses at least ${n} more game${n > 1 ? 's' : ''}.`) : (est.chk ? 'A re-check, not a return.' : 'Could be back any game now.'); }
+  } else if (retD){
+    back = next.find(e => new Date(e.date) >= retD); isEst = true;
+    big = `Earliest back ${back ? fmt(new Date(back.date), { weekday:'short', month:'short', day:'numeric' }) + ' ' + opp(back) : injDay(retD)}`;
+    const n = next.filter(e => new Date(e.date) < retD).length;
+    ln = 'Injured reserve minimum.' + (n ? ` Misses ${n} more game${n > 1 ? 's' : ''}.` : '');
+  } else if (!ir && at && last && at < new Date(last.date) && /doubt|question/i.test(x.status)) big = `Was ${x.status.toLowerCase()} for ${opp(last) ? 'the game ' + opp(last) : 'the last game'}`;
+  else big = /doubt/i.test(x.status) ? 'Unlikely to play' : /question/i.test(x.status) ? 'Could play' : /day/i.test(x.status) ? 'Day to day' : 'No timeline yet';
+  // game strip: today to the end of the window
+  let strip = '';
+  const end = win ? win[1] : back ? new Date(back.date) : null;
+  if (end && end > now){
+    const from = +now, to = Math.min(+dAdd(end, 3), +dAdd(now, 120)), X = d => Math.max(0, Math.min(100, (+d - from) / (to - from) * 100)).toFixed(2) + '%';
+    const gs = next.filter(e => new Date(e.date) <= to), sm = gs.length > 12 ? ' sm' : '';
+    const dots = gs.map(e => { const d = new Date(e.date), c = back && e.id === back.id ? 'f' : win && d >= win[0] ? 'p' : '';
+      return `<i class="idt ${c}" style="left:${X(d)}"></i>`; }).join('');
+    const w = win ? `<i class="iwn" style="left:${X(win[0])};width:calc(${X(win[1])} - ${X(win[0])})"></i>` : '';
+    strip = `<div class="itl${sm}"><i class="iax"></i>${w}${dots}<span class="ilb">Today</span><span class="ilb r">${esc(injMD(new Date(to)))}</span></div>`;
+  }
+  let asof = '';
+  if (at){
+    const dd = Math.round((new Date(ymd(now).replace(/(\d{4})(\d\d)(\d\d)/, '$1-$2-$3T00:00')) - new Date(ymd(at).replace(/(\d{4})(\d\d)(\d\d)/, '$1-$2-$3T00:00'))) / 864e5);
+    const old = !ir && last && at < new Date(last.date);
+    asof = `<div class="ia${old ? ' old' : ''}">Updated ${dd <= 0 ? 'today ' + fmt(at, { hour:'numeric', minute:'2-digit' }) : dd === 1 ? 'yesterday' : dd + ' days ago'} · ${esc(injMD(at))}${old ? ' · before last game' : ''}</div>`;
+  }
+  const q = note?.s ? `<div class="iq">${esc(note.s)}</div>` : '';
+  const loading = !N || !D.tsch[path + '|' + tid] ? '<div class="ia">Loading…</div>' : '';
+  return `<div class="injd"><div class="ib">${esc(big)}${isEst ? '<span class="est">est.</span>' : ''}</div><div class="il">${esc([x.body, ln].filter(Boolean).join(' · '))}</div>${strip}${q}${asof}${loading}</div>`;
 }
 // team-vs-team stat comparison
 const STAT_PICKS = {
@@ -2049,7 +2151,7 @@ function panelGame(g){
       ${fb ? `<div class="big" style="margin-top:.6rem">${e.venue?.indoor ? 'Indoors' : e.wx?.temp != null ? `${e.wx.temp}° ${esc(e.wx.text)}` : 'Weather not posted yet'}</div>` : ''}
       ${bet.length ? `<h3 style="margin-top:.8rem">BETTING${o?.book ? ' · ' + esc(o.book.toUpperCase()) : ''}</h3>${bet.join('')}` : ''}${pr}${form}</div>`;
     cols = `${where}<div class="box"><h3>SEASON LEADERS</h3>${leadersBox(sum, e, 'Season leaders not posted yet')}</div>
-      <div class="box"><h3>INJURIES</h3>${injuryBox(sum, a, 5)}${injuryBox(sum, h, 5)}</div>`;
+      <div class="box"><h3>INJURIES</h3>${injuryBox(sum, a, 5, e.id, g.path)}${injuryBox(sum, h, 5, e.id, g.path)}</div>`;
   } else if (live){
     mid = `<div class="gsState lvc"><span class="pill">LIVE</span> ${esc(e.detail)}</div>
       ${s.downDistanceText ? `<div class="gsSit ${s.isRedZone ? 'rz' : ''}">${sitText(e)}</div>` : ''}
@@ -3292,8 +3394,12 @@ function closeGame(){ mDetail = null; mobileRender(); }
 window.addEventListener('popstate', () => { if (mDetail) closeGame(); });
 document.addEventListener('click', ev => {
   if (!PHONE) return;
-  const t = ev.target.closest('[data-nflp],[data-nflt],[data-nsosbox],[data-nsos],[data-nbl],[data-ntr],[data-sosbox],[data-rtp],[data-rtpg],[data-remind],[data-pklg2],[data-sos],[data-sosn],[data-bxs],[data-join],[data-joinno],[data-bet],[data-install],[data-installx],[data-pick],[data-pkdone],[data-pklg],[data-pkt],[data-pkrm],[data-pkshare],[data-pkmn],[data-shield],[data-reveal],[data-tab],[data-back],[data-gid],[data-mn]');
+  const t = ev.target.closest('[data-nflp],[data-nflt],[data-nsosbox],[data-nsos],[data-nbl],[data-ntr],[data-sosbox],[data-rtp],[data-rtpg],[data-remind],[data-pklg2],[data-sos],[data-sosn],[data-bxs],[data-join],[data-joinno],[data-bet],[data-install],[data-installx],[data-pick],[data-pkdone],[data-pklg],[data-pkt],[data-pkrm],[data-pkshare],[data-pkmn],[data-shield],[data-reveal],[data-tab],[data-back],[data-inj],[data-gid],[data-mn]');
   if (!t) return;
+  if (t.dataset.inj){
+    const k = t.dataset.inj, [, path, tid] = k.split('|');
+    if (INJOPEN.has(k)) INJOPEN.delete(k); else { INJOPEN.add(k); Promise.all([loadInjNotes(path), loadTSched(path, tid)]).then(() => mobileRender(true)); }
+    mobileRender(true); return; }
   if (t.dataset.remind){
     if (REMBUSY) return; REMBUSY = true; mobileRender(true);
     (t.dataset.remind === 'on' ? remindOn() : remindOff()).catch(() => { REMMSG = "Something went wrong. Try again in a minute."; })
