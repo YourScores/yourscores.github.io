@@ -405,6 +405,17 @@ tr.cut td{border-bottom:2px dashed var(--line)}
 .sosl .sost{display:flex;align-items:center;gap:.35rem;text-align:left;font-weight:800}.sosl .sost img{width:1.3rem;height:1.3rem;object-fit:contain}.sosl .sost small{color:var(--dim);font-weight:600;font-size:.72rem}
 .sosl b{display:block;font-size:1rem}.sosl small{color:var(--dim);font-size:.65rem}.sosl i{color:var(--dim);font-style:normal}.sosl.me .sost{color:var(--gold)}
 .sosx{padding:.1rem 0 .5rem 1.7rem;font-size:.82rem}.sosx div{display:grid;grid-template-columns:5.5rem 1fr 3rem 2.5rem;padding:.15rem 0;color:var(--dim)}.sosx div span:nth-child(2){color:var(--txt,#fff)}.sosx em{font-style:normal;color:#ff9b5b;font-weight:800;font-size:.7rem}
+/* NBA league leaders: collapsible, above the phone NBA standings */
+.nbl{background:var(--panel);border-radius:.6rem;padding:.75rem .85rem;border:1.5px solid var(--line);margin-bottom:.9rem;min-width:0}
+.nbl h3{font-size:.95rem;letter-spacing:.1em;margin:0;color:var(--gold)}
+.nblh{width:100%;display:flex;align-items:center;justify-content:space-between;gap:.6rem;background:none;border:0;padding:0;color:inherit;font:inherit;text-align:left;cursor:pointer;min-height:2.9rem}
+.nblh .nblsum{font-size:.93rem;font-weight:600;margin-top:.15rem}
+.nblc{margin-top:.7rem}.nblc h4{font-size:.78rem;letter-spacing:.1em;color:var(--dim);margin:.8rem 0 .25rem}
+.nbll{display:grid;grid-template-columns:1.6rem 1fr 3rem;align-items:center;padding:.28rem .3rem;border-radius:.4rem;font-size:.92rem}
+.nbll .nbr{color:var(--dim);font-size:.78rem}.nbll .nbn{display:flex;align-items:center;gap:.35rem;min-width:0}.nbll .nbn img{width:1.2rem;height:1.2rem;object-fit:contain;flex:none}
+.nbll .nbn span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.nbll b{text-align:right}
+.nbll.mn{background:color-mix(in srgb,var(--gl,var(--gold)) 22%,transparent);box-shadow:inset 0 0 0 1px var(--gl,var(--gold));font-weight:700}
+.nbll.far{margin-top:.15rem;border-top:1px dashed var(--line);border-radius:0 0 .4rem .4rem}
 /* Road to the Playoffs: your NFL division's remaining schedule, tap games to flip (phone) */
 .rtp{background:var(--panel);border-radius:.6rem;padding:.75rem .85rem;border:1.5px solid var(--rl);box-shadow:0 0 .8rem color-mix(in srgb,var(--rl) 25%,transparent);min-width:0}
 .rtp h3{font-size:.95rem;letter-spacing:.1em;margin:0;color:var(--rl)}
@@ -912,6 +923,14 @@ async function loadStandings(){
       name: dv.name, rows: dv.standings.entries.map(stRow).sort((a,b)=> b.pct-a.pct || b.w-a.w || a.l-b.l)
     })));
   } catch(e){}
+  try {   // NBA season leaders (one request, every qualified player)
+    const j = await getJSON('https://site.web.api.espn.com/apis/common/v3/sports/basketball/nba/statistics/byathlete?region=us&lang=en&isqualified=true&limit=500&sort=offensive.avgPoints:desc');
+    const ix = {}; (j.categories || []).forEach(c => (c.names || []).forEach((n, i) => ix[n] = [c.name, i]));
+    const val = (a, n) => { const k = ix[n]; const c = k && (a.categories || []).find(x => x.name === k[0]); const v = parseFloat(c?.totals?.[k[1]]); return isNaN(v) ? null : v; };
+    D.nbaLead = (j.athletes || []).map(a => ({ name: a.athlete?.displayName || '', short: a.athlete?.shortName || '', tid: String(a.athlete?.teamId || ''), logo: a.athlete?.teamLogos?.[0]?.href || '',
+      pts: val(a, 'avgPoints'), reb: val(a, 'avgRebounds'), ast: val(a, 'avgAssists'), tpm: val(a, 'avgThreePointFieldGoalsMade'),
+      stk: (val(a, 'avgSteals') ?? 0) + (val(a, 'avgBlocks') ?? 0) })).filter(x => x.name && x.pts != null);
+  } catch(e){}
   try {
     const j = await getJSON(`${API2}basketball/nba/standings`);
     D.nbaStand = j.children.map(conf => ({
@@ -1272,6 +1291,27 @@ function panelNBAStand(){
   return { title:'NBA Standings', html:`<div class="confs">${confs.map((c, i) => box(c) + (PHONE ? sosBox(c) : '')).join('')}</div>` };
 }
 
+/* ---------------- NBA leaders (phone): top 5 per stat, your team's players highlighted ---------------- */
+const NBL_CATS = [['pts', 'POINTS', 'PPG'], ['reb', 'REBOUNDS', 'RPG'], ['ast', 'ASSISTS', 'APG'], ['tpm', '3-POINTERS MADE', '3PM'], ['stk', 'STEALS + BLOCKS', 'S+B']];
+function nblBox(){
+  const L = D.nbaLead; if (!L || !L.length || hiddenGames('basketball/nba').length) return '';
+  const ids = mnIdsFor('basketball/nba'), mine = x => ids.includes(x.tid);
+  const rank = k => [...L].filter(x => x[k] != null).sort((a, b) => b[k] - a[k]);
+  const tm = x => CFG.mnTeams.find(t => t.path === 'basketball/nba' && t.id === x.tid);
+  const R = {}; NBL_CATS.forEach(([k]) => R[k] = rank(k));
+  const bestPts = ids.length ? R.pts.findIndex(mine) : -1;
+  const sum = bestPts >= 0 ? `Your best: ${esc(R.pts[bestPts].short)}, ${R.pts[bestPts].pts.toFixed(1)} PPG, #${bestPts + 1}` : 'Season leaders in five stats';
+  let h = `<div class="nbl"><button class="nblh" data-nbl="1" aria-expanded="${NBLOPEN}"><div><h3>NBA LEADERS</h3><div class="nblsum">${sum}</div></div><i class="rtpchev">${NBLOPEN ? '▾' : '›'}</i></button>`;
+  if (!NBLOPEN) return h + '</div>';
+  const row = (x, i, k, far) => { const t = mine(x) ? tm(x) : null;
+    return `<div class="nbll ${t ? 'mn' : ''} ${far ? 'far' : ''}"${t ? ` style="--gl:${tglow(t)}"` : ''}><span class="nbr tnum">${i + 1}</span><span class="nbn">${logoImg(x.logo)}<span>${esc(x.short || x.name)}</span></span><b class="tnum">${x[k].toFixed(1)}</b></div>`; };
+  NBL_CATS.forEach(([k, name, unit]) => {
+    const r = R[k], top = r.slice(0, 5), mi = ids.length ? r.findIndex(mine) : -1;
+    h += `<div class="nblc"><h4>${name} <span style="font-weight:400">(${unit})</span></h4>${top.map((x, i) => row(x, i, k)).join('')}${mi >= 5 ? row(r[mi], mi, k, true) : ''}</div>`;
+  });
+  return h + '</div>';
+}
+
 /* ---------------- NBA strength of schedule: next 5 or 10 ----------------
    For your team and every team within 3 games of it in the conference: the next N opponents'
    combined win %, home games, and back-to-backs. Built from each team's ESPN schedule plus
@@ -1347,6 +1387,7 @@ function sosPanel(list){
    board's players predict. Defaults: better current record wins (home team if even). Real results
    lock in as games go final; live scores come from the minute-by-minute scoreboard (D.nfl). */
 const RTPC = { MIN: ['#b56cff', '#4f2683'], CHI: ['#ff7a33', '#c83803'], DET: ['#3db4ff', '#0076b6'], GB: ['#5fe07a', '#1f8a45'] };
+let NBLOPEN = false;
 const RTPOPEN = {}, RTPTB = {}, RTPSAVE = {}, RTPM = {}; D.rtp = {}; D.rtpBoard = {};   // per division
 const RTPSTAR = '<svg class="rtpstar" viewBox="0 0 10 10" aria-hidden="true"><path d="M5 .6l1.3 2.8 3 .3-2.3 2 .7 3L5 7.2 2.3 8.7l.7-3-2.3-2 3-.3z" fill="#fff"/></svg>';
 function rtpTargets(){ return (D.nflStand || []).filter(dv => dv.rows.some(r => myAbbr('football/nfl', r.abbr))); }
@@ -2577,7 +2618,7 @@ function panelNews(){
   const N0 = D.news;
   if (!N0) return { title:'Headlines', html:'<div class="empty">Headlines unavailable</div>' };
   const N = { mn: N0.mn.filter(newsSafe), top: N0.top.filter(newsSafe) };
-  const item = n => `<div class="nw"><div class="nh"><span class="chip">${esc(n.tag)}</span>${esc(n.head)}</div><div class="nd">${esc(n.desc)}</div><div class="na">${ago(n.when)}</div></div>`;
+  const item = n => `<div class="nbn"><div class="nh"><span class="chip">${esc(n.tag)}</span>${esc(n.head)}</div><div class="nd">${esc(n.desc)}</div><div class="na">${ago(n.when)}</div></div>`;
   return { title:'Headlines', html:`<div class="news">
     <div class="box"><h3>${IS_DEFAULT ? 'MINNESOTA' : 'YOUR TEAMS'}</h3>${N.mn.length ? N.mn.map(item).join('') : '<div class="dim">No stories on your teams right now</div>'}</div>
     <div class="box"><h3>AROUND THE LEAGUES</h3>${N.top.map(item).join('')}</div></div>` };
@@ -2964,7 +3005,7 @@ function mobileContent(){
   switch (mTab){
     case 'mn':   return installCard() + shieldBar() + mnList();
     case 'nfl':  return `<div class="sub">${esc(panelNFL().title)}</div>` + panelNFL().html + `<div class="sub" style="margin-top:1.2rem">Standings</div>` + panelNFLStand().html;
-    case 'nba':  return panelNBA().html + `<div class="sub" style="margin-top:1.2rem">Standings</div>` + panelNBAStand().html;
+    case 'nba':  return panelNBA().html + `<div style="margin-top:1.2rem"></div>` + (nblBox() || '') + `<div class="sub" style="margin-top:1.2rem">Standings</div>` + panelNBAStand().html;
     case 'wr':   return panelWrestling().html;
     case 'news': return panelNews().html;
     case 'pk':   return panelPicks();
@@ -3017,7 +3058,7 @@ function closeGame(){ mDetail = null; mobileRender(); }
 window.addEventListener('popstate', () => { if (mDetail) closeGame(); });
 document.addEventListener('click', ev => {
   if (!PHONE) return;
-  const t = ev.target.closest('[data-rtp],[data-rtpg],[data-remind],[data-pklg2],[data-sos],[data-sosn],[data-bxs],[data-join],[data-joinno],[data-bet],[data-install],[data-installx],[data-pick],[data-pkdone],[data-pklg],[data-pkt],[data-pkrm],[data-pkshare],[data-pkmn],[data-shield],[data-reveal],[data-tab],[data-back],[data-gid],[data-mn]');
+  const t = ev.target.closest('[data-nbl],[data-rtp],[data-rtpg],[data-remind],[data-pklg2],[data-sos],[data-sosn],[data-bxs],[data-join],[data-joinno],[data-bet],[data-install],[data-installx],[data-pick],[data-pkdone],[data-pklg],[data-pkt],[data-pkrm],[data-pkshare],[data-pkmn],[data-shield],[data-reveal],[data-tab],[data-back],[data-gid],[data-mn]');
   if (!t) return;
   if (t.dataset.remind){
     if (REMBUSY) return; REMBUSY = true; mobileRender(true);
@@ -3037,6 +3078,7 @@ document.addEventListener('click', ev => {
     saveBets(); pushBet(id); mobileRender(true); return;
   }
   if (t.dataset.pklg2){ PKLG = t.dataset.pklg2; try { localStorage.setItem('ysPkLg', PKLG); } catch(e){} BOARDAT = 0; loadBoard().then(() => { if (mTab === 'pk' && !mDetail) mobileRender(true); }); mobileRender(true); return; }
+  if (t.dataset.nbl){ NBLOPEN = !NBLOPEN; mobileRender(true); return; }
   if (t.dataset.rtp || t.dataset.rtpg){ rtpClick(t); return; }
   if (t.dataset.sosn){ SOSN = +t.dataset.sosn; mobileRender(true); return; }
   if (t.dataset.sos){ SOSOPEN[t.dataset.sos] = !SOSOPEN[t.dataset.sos]; mobileRender(true); return; }
