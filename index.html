@@ -923,6 +923,7 @@ function ago(d){
   if (m < 60) return m + 'm ago'; const h = Math.round(m/60); if (h < 24) return h + 'h ago'; return Math.round(h/24) + 'd ago';
 }
 async function loadStandings(){
+  const nflR = PHONE ? loadNFLRanks() : null;   // NFL leaders and team ranks, in parallel with the rest
   await Promise.all(pickedLeagues().filter(L => L.cols).map(async L => {
     try {
       const j = await getJSON(`${API2}${L.path}/standings`);
@@ -958,6 +959,7 @@ async function loadStandings(){
         tp: v('offensive', 'threePointFieldGoalPct'), stl: v('defensive', 'avgSteals'), tov: v('offensive', 'avgTurnovers') };
     }).filter(x => x.tid && x.ppg != null);
   } catch(e){}
+  await nflR;
   try {
     const j = await getJSON(`${API2}basketball/nba/standings`);
     D.nbaStand = j.children.map(conf => ({
@@ -1455,6 +1457,154 @@ function sosPanel(list){
     <div class="sosl soshd"><span></span><span>OPP WIN %</span><span>HOME</span><span>B2B</span><i></i></div>
     ${calc.map(line).join('')}
     <div class="dim" style="font-size:.72rem;margin-top:.4rem">Teams within 5 games ahead, plus the next two behind. <span class="easy">Green</span> = easiest stretch, <span class="hard">red</span> = hardest.</div></div>`;
+}
+
+/* ---------------- NFL Top Player / Top Team Rankings and Strength of Schedule (phone) ----------------
+   Same look and behavior as the NBA boxes. Any box whose data is missing or malformed is left out. */
+// [key, title, unit, ESPN category, stat name]
+const NFLP_CATS = [['py', 'PASSING YARDS', 'YDS', 'passing', 'passingYards'], ['ry', 'RUSHING YARDS', 'YDS', 'rushing', 'rushingYards'],
+  ['cy', 'RECEIVING YARDS', 'YDS', 'receiving', 'receivingYards'], ['td', 'TOTAL TOUCHDOWNS', 'TD', 'scoring', 'totalTouchdowns'],
+  ['sk', 'SACKS', 'SACKS', 'defensive', 'sacks'], ['in', 'INTERCEPTIONS', 'INT', 'defensiveinterceptions', 'interceptions']];
+// [key, title, unit, higher is better]
+const NFLT_CATS = [['ppg', 'OFFENSE', 'PPG', 1], ['opp', 'DEFENSE', 'PTS ALLOWED', 0], ['pyg', 'PASSING', 'YDS/G', 1],
+  ['ryg', 'RUSHING', 'YDS/G', 1], ['tom', 'TURNOVER MARGIN', 'TOTAL', 1], ['td3', 'THIRD DOWN', 'CONV %', 1]];
+let NFLPOPEN = false, NFLTOPEN = false, NSOSBOX = false; const NSOSOPEN = {}; D.nsos = {};
+async function loadNFLRanks(){
+  const base = 'https://site.web.api.espn.com/apis/common/v3/sports/football/nfl/statistics/';
+  try {   // one sorted request per stat; players merged by id so every stat a player has is kept
+    const P = {};
+    await Promise.all(NFLP_CATS.map(async ([k, , , cat, stat]) => {
+      try {
+        const j = await getJSON(`${base}byathlete?region=us&lang=en&contentorigin=espn&isqualified=false&limit=100&sort=${cat}.${stat}:desc`);
+        const nm = {}; (j.categories || []).forEach(c => { if (c?.name && Array.isArray(c.names)) nm[c.name] = c.names; });
+        const i = (nm[cat] || []).indexOf(stat); if (i < 0) return;
+        (j.athletes || []).forEach(a => {
+          const ath = a?.athlete || {}, id = String(ath.id || ''); if (!id || !ath.displayName) return;
+          const c = (a.categories || []).find(x => x?.name === cat);
+          let v = c ? parseFloat(String(c.totals?.[i] ?? '').replace(/,/g, '')) : NaN;
+          if (isNaN(v) && c) v = parseFloat(c.values?.[i]);
+          const p = P[id] || (P[id] = { name: ath.displayName, short: ath.shortName || ath.displayName, tid: String(ath.teamId || ''), logo: ath.teamLogos?.[0]?.href || '' });
+          if (!isNaN(v) && isFinite(v)) p[k] = v;
+        });
+      } catch(e){}
+    }));
+    const L = Object.values(P);
+    if (L.length) D.nflLead = L;
+  } catch(e){}
+  try {   // all 32 teams' season stats in one request: own split and opponent split (900)
+    const j = await getJSON(`${base}byteam?region=us&lang=en&contentorigin=espn&limit=50`);
+    const nm = {}; (j.categories || []).forEach(c => { if (c?.name && Array.isArray(c.names)) nm[c.name] = c.names; });
+    const T = (j.teams || []).map(t => {
+      const isOpp = c => c.splitId === '900' || /opponent/i.test(c.displayName || '');
+      const v = (n, key, opp) => { const c = (t.categories || []).find(x => x?.name === n && !!isOpp(x) === !!opp), i = (nm[n] || []).indexOf(key);
+        const x = c && i >= 0 ? parseFloat(c.values?.[i]) : NaN; return isNaN(x) || !isFinite(x) ? null : x; };
+      return { tid: String(t.team?.id || ''), abbr: t.team?.abbreviation || '', logo: t.team?.logos?.[0]?.href || '',
+        ppg: v('passing', 'totalPointsPerGame'), opp: v('passing', 'totalPointsPerGame', true),
+        pyg: v('passing', 'netPassingYardsPerGame') ?? v('passing', 'passingYardsPerGame'), ryg: v('rushing', 'rushingYardsPerGame'),
+        tom: v('miscellaneous', 'turnOverDifferential'), td3: v('miscellaneous', 'thirdDownConvPct') };
+    }).filter(x => x.tid && x.abbr && x.ppg != null);
+    if (T.length >= 20) D.nflTeam = T;
+  } catch(e){}
+}
+const nflFol = () => CFG.mnTeams.filter(t => t.path === 'football/nfl' && t.id).slice(0, 3);
+const nflpFmt = v => Number.isInteger(v) ? v.toLocaleString('en-US') : v.toFixed(1);
+function nflpBox(){
+  const L = D.nflLead; if (!PHONE || !L || !L.length || hiddenGames('football/nfl').length) return '';
+  const cats = NFLP_CATS.filter(([k]) => L.some(x => x[k] != null && x[k] > 0)); if (!cats.length) return '';
+  const fol = nflFol(), tmOf = x => fol.find(t => String(t.id) === x.tid) || null;
+  let h = `<div class="nbl"><button class="nblh" data-nflp="1" aria-expanded="${NFLPOPEN}"><div><h3>TOP PLAYER RANKINGS</h3></div><i class="rtpchev">${NFLPOPEN ? '▾' : '›'}</i></button>`;
+  if (!NFLPOPEN) return h + '</div>';
+  const row = (x, i, k, far) => { const t = tmOf(x);
+    return `<div class="nbll ${t ? 'mn' : ''} ${far ? 'far' : ''}"${t ? ` style="--gl:${tglow(t)}"` : ''}><span class="nbr tnum">${i + 1}</span><span class="nbn">${logoImg(x.logo)}<span>${esc(x.short)}</span></span><b class="tnum">${nflpFmt(x[k])}</b></div>`; };
+  cats.forEach(([k, name, unit]) => {
+    const R = L.filter(x => x[k] != null && x[k] > 0).sort((a, b) => b[k] - a[k]);
+    // rank = 1 + players strictly ahead, so ties share a rank
+    const rk = i => R.findIndex(x => x[k] === R[i][k]);
+    const extra = fol.map(t => R.findIndex(x => x.tid === String(t.id))).filter(i => i >= 5).sort((a, b) => a - b);
+    h += `<div class="nblc"><h4>${name} <span style="font-weight:400">(${unit})</span></h4>${R.slice(0, 5).map((x, i) => row(x, rk(i), k)).join('')}${extra.map(i => row(R[i], rk(i), k, true)).join('')}</div>`;
+  });
+  return h + '</div>';
+}
+function nfltSorted(k, hi){ return [...(D.nflTeam || [])].filter(x => x[k] != null).sort((a, b) => hi ? b[k] - a[k] : a[k] - b[k]); }
+const nfltFmt = (k, v) => k === 'tom' ? (v > 0 ? '+' : '') + Math.round(v) : k === 'td3' ? v.toFixed(1) + '%' : v.toFixed(1);
+function nfltBox(){
+  const T = D.nflTeam; if (!PHONE || !T || !T.length || hiddenGames('football/nfl').length) return '';
+  const fol = nflFol(), tmOf = x => fol.find(t => String(t.id) === x.tid) || null;
+  let h = `<div class="nbl"><button class="nblh" data-nflt="1" aria-expanded="${NFLTOPEN}"><div><h3>TOP TEAM RANKINGS</h3></div><i class="rtpchev">${NFLTOPEN ? '▾' : '›'}</i></button>`;
+  if (!NFLTOPEN) return h + '</div>';
+  const row = (x, k, hi, L, far) => { const t = tmOf(x), r = 1 + L.filter(y => hi ? y[k] > x[k] : y[k] < x[k]).length;
+    return `<div class="ntrl ${t ? 'mn' : ''} ${far ? 'far' : ''}"${t ? ` style="--gl:${tglow(t)}"` : ''}><span class="nbr tnum">${r}</span><span class="nbn">${logoImg(x.logo)}<span>${esc(x.abbr)}</span></span><b class="tnum">${nfltFmt(k, x[k])}</b></div>`; };
+  NFLT_CATS.forEach(([k, name, unit, hi]) => {
+    const L = nfltSorted(k, hi); if (!L.length) return;
+    const extra = fol.map(t => L.findIndex(x => x.tid === String(t.id))).filter(i => i >= 5).sort((a, b) => a - b).map(i => L[i]);
+    h += `<div class="nblc"><h4>${name} <span style="font-weight:400">(${unit})</span></h4>${L.slice(0, 5).map(x => row(x, k, hi, L)).join('')}${extra.map(x => row(x, k, hi, L, true)).join('')}</div>`;
+  });
+  return h + `<div class="dim" style="font-size:.72rem;margin-top:.6rem">Rank of ${T.length}. Defense: fewest points = 1st.</div></div>`;
+}
+// NFL strength of schedule, rest of the regular season: each followed team, its division, and conference teams within 2 games of it
+const nflPct = r => { const n = r.w + r.l + r.t; return n ? (r.w + r.t / 2) / n : 0; };
+function nsosGroups(){
+  const S = D.nflStand || []; const out = [];
+  S.filter(dv => dv.rows.some(r => myAbbr('football/nfl', r.abbr))).forEach(dv => {
+    const conf = dv.name.slice(0, 3), mine = dv.rows.filter(r => myAbbr('football/nfl', r.abbr));
+    const confRows = S.filter(d => d.name.slice(0, 3) === conf).flatMap(d => d.rows);
+    const close = confRows.filter(r => !dv.rows.includes(r) && mine.some(m => Math.abs((m.w - r.w) + (r.l - m.l)) / 2 <= 2));
+    const list = [...dv.rows, ...close.sort((a, b) => (a.seed || 99) - (b.seed || 99) || nflPct(b) - nflPct(a))];
+    out.push({ conf, list: list.map(r => ({ r, me: mine.includes(r), div: dv.rows.includes(r) })) });
+  });
+  // two followed teams in one conference: one panel, no repeats
+  const m = {}; out.forEach(g => { if (!m[g.conf]) m[g.conf] = []; g.list.forEach(x => { const e = m[g.conf].find(y => y.r.abbr === x.r.abbr); if (!e) m[g.conf].push(x); else e.me = e.me || x.me; }); });
+  return Object.values(m);
+}
+async function loadNSOS(list){
+  const todo = list.filter(({ r }) => r.id && !(D.nsos[r.abbr] && Date.now() - D.nsos[r.abbr].at < 3600e3) && !D.nsos[r.abbr]?.loading);
+  if (!todo.length) return;
+  todo.forEach(({ r }) => D.nsos[r.abbr] = { ...(D.nsos[r.abbr] || {}), loading: true });
+  await Promise.all(todo.map(async ({ r }) => {
+    try {
+      const j = await getJSON(`${API}football/nfl/teams/${r.id}/schedule`);
+      const games = (j.events || []).map(ev => { const c = ev.competitions?.[0] || {}, cs = c.competitors || [];
+        const me = cs.find(x => String(x.team?.id) === String(r.id)), op = cs.find(x => x !== me), st = c.status?.type || {};
+        return { date: ev.date, done: st.state === 'post' || !!st.completed, home: me?.homeAway === 'home', opp: op?.team?.abbreviation || '' }; })
+        .filter(g => g.opp && g.date && !isNaN(new Date(g.date))).sort((a, b) => new Date(a.date) - new Date(b.date));
+      D.nsos[r.abbr] = { at: Date.now(), games };
+    } catch(e){ D.nsos[r.abbr] = { at: Date.now(), games: null }; }
+  }));
+  if (mTab === 'nfl' && !mDetail) mobileRender(true);
+}
+function nsosCalc(abbr){
+  const all = D.nsos[abbr]?.games; if (!all) return null;
+  const pctOf = {}; (D.nflStand || []).forEach(d => d.rows.forEach(r => pctOf[r.abbr] = nflPct(r)));
+  const now = Date.now(), day = d => { const s = ymd(new Date(d)); return Date.UTC(+s.slice(0, 4), +s.slice(4, 6) - 1, +s.slice(6, 8)) / 864e5; };
+  const lastDone = [...all].reverse().find(g => g.done && new Date(g.date) < now);
+  const up = all.filter(g => !g.done && new Date(g.date) > now - 5 * 3600e3);
+  let prev = lastDone ? day(lastDone.date) : null, sw = 0, sum = 0, k = 0;
+  const rows = up.map(g => { const d = day(g.date), short = prev != null && d - prev <= 5; if (short) sw++; prev = d;
+    const p = pctOf[g.opp]; if (p != null){ sum += p; k++; }
+    return { ...g, p, short }; });
+  return { n: up.length, opp: k ? sum / k : null, home: up.filter(g => g.home).length, sw, rows };
+}
+const nsosHead = () => `<button class="nblh" data-nsosbox="1" aria-expanded="${NSOSBOX}"><div><h3>STRENGTH OF SCHEDULE</h3></div><i class="rtpchev">${NSOSBOX ? '▾' : '›'}</i></button>`;
+function nsosBox(){
+  if (!PHONE || !D.nflStand || hiddenGames('football/nfl').length) return '';
+  const groups = nsosGroups(); if (!groups.length) return '';
+  if (!NSOSBOX) return `<div class="nbl sos">${nsosHead()}</div>`;
+  return groups.map(list => {
+    loadNSOS(list);
+    const calc = list.map(x => ({ ...x, c: nsosCalc(x.r.abbr) }));
+    if (calc.some(x => !x.c && D.nsos[x.r.abbr]?.loading)) return `<div class="nbl sos">${nsosHead()}<div class="dim">Loading schedules…</div></div>`;
+    const ok = calc.filter(x => x.c && x.c.n); if (!ok.length) return `<div class="nbl sos">${nsosHead()}<div class="dim">No regular-season games left</div></div>`;
+    const opps = ok.map(x => x.c.opp).filter(v => v != null), lo = Math.min(...opps), hi = Math.max(...opps);
+    const oc = v => v == null || lo === hi ? '' : v === lo ? 'easy' : v === hi ? 'hard' : '';
+    const line = x => { const c = x.c, open = NSOSOPEN[x.r.abbr];
+      return `<div class="sosl ${x.me ? 'me' : ''}" data-nsos="${esc(x.r.abbr)}"><span class="sost">${logoImg(x.r.logo)}${esc(x.r.abbr)}<small>${x.r.w}-${x.r.l}${x.r.t ? '-' + x.r.t : ''}</small></span>
+        <span><b class="${oc(c.opp)}">${pct3(c.opp)}</b></span><span><b>${c.home}/${c.n}</b></span><span><b>${c.sw}</b></span><i>${open ? '▾' : '›'}</i></div>` +
+        (open ? `<div class="sosx">${c.rows.map(g => `<div><span>${fmt(new Date(g.date), { weekday: 'short', month: 'numeric', day: 'numeric' })}</span><span>${g.home ? 'vs' : '@'} ${esc(g.opp)}</span><span>${pct3(g.p)}</span><span>${g.short ? '<em>SHORT</em>' : ''}</span></div>`).join('')}</div>` : ''); };
+    return `<div class="nbl sos">${nsosHead()}
+      <div class="sosl soshd"><span></span><span>OPP WIN %</span><span>HOME</span><span>SHORT WK</span><i></i></div>
+      ${ok.map(line).join('')}
+      <div class="dim" style="font-size:.72rem;margin-top:.4rem">Rest of the season: your division plus teams within 2 games. <span class="easy">Green</span> = easiest, <span class="hard">red</span> = hardest.</div></div>`;
+  }).join('');
 }
 
 /* ---------------- Road to the Playoffs (phone) ----------------
@@ -3088,7 +3238,7 @@ function mobileContent(){
   }
   switch (mTab){
     case 'mn':   return installCard() + shieldBar() + mnList();
-    case 'nfl':  return `<div class="sub">${esc(panelNFL().title)}</div>` + panelNFL().html + `<div class="sub" style="margin-top:1.2rem">Standings</div>` + panelNFLStand().html;
+    case 'nfl':  return `<div class="sub">${esc(panelNFL().title)}</div>` + panelNFL().html + `<div style="margin-top:1.2rem"></div>` + nflpBox() + nfltBox() + nsosBox() + `<div class="sub" style="margin-top:1.2rem">Standings</div>` + panelNFLStand().html;
     case 'nba':  return panelNBA().html + `<div style="margin-top:1.2rem"></div>` + (nblBox() || '') + (ntrBox() || '') + sosAll() + `<div class="sub" style="margin-top:1.2rem">Standings</div>` + panelNBAStand().html;
     case 'wr':   return panelWrestling().html;
     case 'news': return panelNews().html;
@@ -3142,7 +3292,7 @@ function closeGame(){ mDetail = null; mobileRender(); }
 window.addEventListener('popstate', () => { if (mDetail) closeGame(); });
 document.addEventListener('click', ev => {
   if (!PHONE) return;
-  const t = ev.target.closest('[data-nbl],[data-ntr],[data-sosbox],[data-rtp],[data-rtpg],[data-remind],[data-pklg2],[data-sos],[data-sosn],[data-bxs],[data-join],[data-joinno],[data-bet],[data-install],[data-installx],[data-pick],[data-pkdone],[data-pklg],[data-pkt],[data-pkrm],[data-pkshare],[data-pkmn],[data-shield],[data-reveal],[data-tab],[data-back],[data-gid],[data-mn]');
+  const t = ev.target.closest('[data-nflp],[data-nflt],[data-nsosbox],[data-nsos],[data-nbl],[data-ntr],[data-sosbox],[data-rtp],[data-rtpg],[data-remind],[data-pklg2],[data-sos],[data-sosn],[data-bxs],[data-join],[data-joinno],[data-bet],[data-install],[data-installx],[data-pick],[data-pkdone],[data-pklg],[data-pkt],[data-pkrm],[data-pkshare],[data-pkmn],[data-shield],[data-reveal],[data-tab],[data-back],[data-gid],[data-mn]');
   if (!t) return;
   if (t.dataset.remind){
     if (REMBUSY) return; REMBUSY = true; mobileRender(true);
@@ -3163,6 +3313,10 @@ document.addEventListener('click', ev => {
   }
   if (t.dataset.pklg2){ PKLG = t.dataset.pklg2; try { localStorage.setItem('ysPkLg', PKLG); } catch(e){} BOARDAT = 0; loadBoard().then(() => { if (mTab === 'pk' && !mDetail) mobileRender(true); }); mobileRender(true); return; }
   if (t.dataset.nbl){ NBLOPEN = !NBLOPEN; mobileRender(true); return; }
+  if (t.dataset.nflp){ NFLPOPEN = !NFLPOPEN; mobileRender(true); return; }
+  if (t.dataset.nflt){ NFLTOPEN = !NFLTOPEN; mobileRender(true); return; }
+  if (t.dataset.nsosbox){ NSOSBOX = !NSOSBOX; mobileRender(true); return; }
+  if (t.dataset.nsos){ NSOSOPEN[t.dataset.nsos] = !NSOSOPEN[t.dataset.nsos]; mobileRender(true); return; }
   if (t.dataset.ntr){ NTROPEN = !NTROPEN; mobileRender(true); return; }
   if (t.dataset.sosbox){ SOSBOX = !SOSBOX; mobileRender(true); return; }
   if (t.dataset.rtp || t.dataset.rtpg){ rtpClick(t); return; }
