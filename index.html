@@ -1295,19 +1295,22 @@ function panelNBAStand(){
 const NBL_CATS = [['pts', 'POINTS', 'PPG'], ['reb', 'REBOUNDS', 'RPG'], ['ast', 'ASSISTS', 'APG'], ['tpm', '3-POINTERS MADE', '3PM'], ['stk', 'STEALS + BLOCKS', 'S+B']];
 function nblBox(){
   const L = D.nbaLead; if (!L || !L.length || hiddenGames('basketball/nba').length) return '';
-  const ids = mnIdsFor('basketball/nba'), mine = x => ids.includes(x.tid);
-  const rank = k => [...L].filter(x => x[k] != null).sort((a, b) => b[k] - a[k]);
-  const tm = x => CFG.mnTeams.find(t => t.path === 'basketball/nba' && t.id === x.tid);
-  const R = {}; NBL_CATS.forEach(([k]) => R[k] = rank(k));
-  const bestPts = ids.length ? R.pts.findIndex(mine) : -1;
-  const sum = bestPts >= 0 ? `Your best: ${esc(R.pts[bestPts].short)}, ${R.pts[bestPts].pts.toFixed(1)} PPG, #${bestPts + 1}` : 'Season leaders in five stats';
+  const fol = CFG.mnTeams.filter(t => t.path === 'basketball/nba' && t.id).slice(0, 3);   // followed NBA teams (3 max)
+  const tmOf = x => fol.find(t => String(t.id) === x.tid) || null;
+  const R = {}; NBL_CATS.forEach(([k]) => R[k] = [...L].filter(x => x[k] != null).sort((a, b) => b[k] - a[k]));
+  // each followed team's best player in a stat: [rank index, player], if the team has anyone ranked
+  const best = (k, t) => { const i = R[k].findIndex(x => x.tid === String(t.id)); return i < 0 ? null : [i, R[k][i]]; };
+  const sums = fol.map(t => { const b = best('pts', t); return b ? `${esc(b[1].short)}, ${b[1].pts.toFixed(1)} PPG, #${b[0] + 1}` : ''; }).filter(Boolean);
+  const sum = sums.length ? 'Your best:' + sums.map(x => `<div style="font-weight:600">${x}</div>`).join('') : 'Season leaders in five stats';
   let h = `<div class="nbl"><button class="nblh" data-nbl="1" aria-expanded="${NBLOPEN}"><div><h3>NBA LEADERS</h3><div class="nblsum">${sum}</div></div><i class="rtpchev">${NBLOPEN ? '▾' : '›'}</i></button>`;
   if (!NBLOPEN) return h + '</div>';
-  const row = (x, i, k, far) => { const t = mine(x) ? tm(x) : null;
+  const row = (x, i, k, far) => { const t = tmOf(x);
     return `<div class="nbll ${t ? 'mn' : ''} ${far ? 'far' : ''}"${t ? ` style="--gl:${tglow(t)}"` : ''}><span class="nbr tnum">${i + 1}</span><span class="nbn">${logoImg(x.logo)}<span>${esc(x.short || x.name)}</span></span><b class="tnum">${x[k].toFixed(1)}</b></div>`; };
   NBL_CATS.forEach(([k, name, unit]) => {
-    const r = R[k], top = r.slice(0, 5), mi = ids.length ? r.findIndex(mine) : -1;
-    h += `<div class="nblc"><h4>${name} <span style="font-weight:400">(${unit})</span></h4>${top.map((x, i) => row(x, i, k)).join('')}${mi >= 5 ? row(r[mi], mi, k, true) : ''}</div>`;
+    const top = R[k].slice(0, 5);
+    // one row under the top 5 for each followed team whose best player is not already in it
+    const extra = fol.map(t => best(k, t)).filter(b => b && b[0] >= 5).sort((a, b) => a[0] - b[0]);
+    h += `<div class="nblc"><h4>${name} <span style="font-weight:400">(${unit})</span></h4>${top.map((x, i) => row(x, i, k)).join('')}${extra.map(([i, x]) => row(x, i, k, true)).join('')}</div>`;
   });
   return h + '</div>';
 }
