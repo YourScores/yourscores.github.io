@@ -1682,7 +1682,7 @@ function rtpBox(dv){
     const n = {}; bd.forEach(r => n[r.champ] = (n[r.champ] || 0) + 1);
     const cs = Object.entries(n).sort((a, b) => b[1] - a[1]);
     h += `<p class="rtplbl" style="margin-top:1.15rem">BOARD PICKS TO WIN THE ${esc(div.toUpperCase())}</p><div class="rtpcbar">${cs.map(([k, c]) => `<span style="flex:${c};background:${rtpGlow(k)}"></span>`).join('')}</div>
-      <div class="rtpcleg">${cs.map(([k, c]) => `<span><i style="background:${rtpGlow(k)}"></i>${esc(name(k))} ${c}</span>`).join('')}</div>`;
+      <div class="rtpcleg">${cs.map(([k, c]) => `<span><i style="background:${rtpGlow(k)}"></i>${esc(name(k))} ${Math.round(c / bd.length * 100)}%</span>`).join('')}</div>`;
   }
   const tb = ['Head-to-head', 'Division record', 'Common games record', 'Conference record', 'Strength of victory', 'Strength of schedule',
     'Points scored and allowed rank, conference', 'Points scored and allowed rank, all teams', 'Net points, common games', 'Net points, all games', 'Net touchdowns, all games', 'Coin toss'];
