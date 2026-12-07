@@ -1377,7 +1377,7 @@ function h2hBox(a, h){
     return `<div class="h2hr"><span class="s ${up(ra, rh)}"><b class="tnum">${ntrFmt(k, fa[k])}</b><small>${ordN(ra)}</small></span><span class="m">${name}<br><span style="font-weight:400;font-size:.68rem">${unit}</span></span><span class="s ${up(rh, ra)}"><b class="tnum">${ntrFmt(k, fh[k])}</b><small>${ordN(rh)}</small></span></div>`;
   }).join('');
   return `<div class="h2hh"><span>${logoImg(a.logo)}${esc(a.abbr)}</span><span></span><span>${esc(h.abbr)}${logoImg(h.logo)}</span></div>${rows}
-    <div class="dim" style="font-size:.72rem;margin-top:.4rem">Full season so far, against all opponents. Not just games between these two teams. League rank of 30; green = better rank.</div>`;
+    <div class="dim" style="font-size:.72rem;margin-top:.4rem">Full season so far, against all opponents. Not just games between these two teams. League rank of 30; green = better rank. 3PT rate shows style, not quality, so it isn't colored.</div>`;
 }
 
 /* ---------------- NBA strength of schedule: next 5 or 10 ----------------
