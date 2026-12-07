@@ -1453,6 +1453,26 @@ function rtpModel(dv){
     };
     return run([X, ...S]);
   };
+  // your-call scenario: every game is decided (result or pick), so break a tie for first with the same
+  // record-based steps. Returns { w: winner or null, by: deciding step } or null if still level after step 4.
+  const sRes = (t, g) => { const w = pick(g); return w === t ? 1 : w ? 0 : .5; };
+  const sPct = (t, ok) => { const gs = gamesOf(t).filter(g => ok(g.a === t ? g.h : g.a)); return gs.length ? gs.reduce((a, g) => a + sRes(t, g), 0) / gs.length : 0; };
+  const sOpps = t => new Set(gamesOf(t).map(g => g.a === t ? g.h : g.a));
+  const sRun = M => {
+    if (M.length === 1) return { w: M[0], by: '' };
+    const common = [...sOpps(M[0])].filter(o => !M.includes(o) && M.every(t => sOpps(t).has(o)));
+    const steps = [['head-to-head', t => sPct(t, o => M.includes(o))], ['division record', t => sPct(t, o => ks.includes(o))],
+      ['common games', t => sPct(t, o => common.includes(o))], ['conference record', t => sPct(t, o => conf[o] === conf[t])]];
+    for (const [by, f] of steps){
+      const v = M.map(f), hi = Math.max(...v), top = M.filter((t, i) => v[i] > hi - 1e-9);
+      if (top.length === M.length) continue;
+      const r = sRun(top); return { w: r ? r.w : null, by: r && r.by ? r.by : by };
+    }
+    return null;
+  };
+  const tbr = tieTop ? sRun(tied) : null, tbw = tbr ? tbr.w : null;
+  if (tbw){ s.splice(s.indexOf(tbw), 1); s.unshift(tbw); }
+  const h2h = (x, y) => { const gs = all.filter(g => (g.a === x && g.h === y) || (g.a === y && g.h === x)); const w = gs.filter(g => pick(g) === x).length, l = gs.filter(g => pick(g) === y).length; return w + '-' + l; };
   const meet = (y, z) => open.some(g => (g.a === y && g.h === z) || (g.a === z && g.h === y));
   const paths = ks.map(k => {
     const mx = cw[k] + rem(k).length; let best = -1, bk = '', out = false; const tie = [];
@@ -1480,8 +1500,8 @@ function rtpModel(dv){
   // strength of what's left: remaining opponents' win %
   const sos = {}; ks.forEach(k => { const r = rem(k); sos[k] = r.length ? r.reduce((a, g) => a + (pct[g.h === k ? g.a : g.h] ?? 0), 0) / r.length : null; });
   const sv = ks.map(k => sos[k]).filter(v => v != null), hiS = Math.max(...sv), loS = Math.min(...sv);
-  return { ks, G, all, open, weeks, def, pick, fin, won, flips, fw, fl, ft, rec, s, same, tieTop, tied, name, logo, paths, swing, sos, hiS, loS,
-    champ: tieTop ? null : s[0], changed: Object.keys(flips).length > 0 };
+  return { ks, G, all, open, weeks, def, pick, fin, won, flips, fw, fl, ft, rec, s, same, tieTop, tied, tbw, tbBy: tbr ? tbr.by : '', h2h, name, logo, paths, swing, sos, hiS, loS,
+    champ: tieTop ? tbw : s[0], changed: Object.keys(flips).length > 0 };
 }
 function rtpQ(d){ if (/half/i.test(d)) return 'Half'; if (/OT/.test(d)) return 'OT'; const m = (d || '').match(/(\d)(st|nd|rd|th)/); return m ? 'Q' + m[1] : ''; }
 function rtpBox(dv){
@@ -1491,10 +1511,11 @@ function rtpBox(dv){
   const div = dv.name.split(' ')[1] || '', conf = dv.name.slice(0, 3);
   if (!m) return `<div class="rtp" style="--rl:var(--gold)"><h3>ROAD TO THE PLAYOFFS</h3><div class="dim" style="font-size:.85rem;margin-top:.3rem">Loading schedules…</div></div>`;
   if (m.over) return '';
-  const { s, tieTop, tied, name, logo, rec } = m;
-  const lc = tieTop ? 'var(--gold)' : rtpGlow(s[0]);
+  const { s, tieTop, tied, tbw, tbBy, name, logo, rec } = m;
+  const lc = tieTop && !tbw ? 'var(--gold)' : rtpGlow(s[0]);
+  const tbWhy = (w, l) => tbBy === 'head-to-head' && tied.length === 2 ? `head-to-head (${m.h2h(w, l)})` : tbBy;
   const names = tied.map(name).join(' and ');
-  const sum = tieTop ? `${names} tie at ${rec(s[0])}` : `${name(s[0])} win the ${div} at ${rec(s[0])}`;
+  const sum = tieTop && tbw ? `${name(tbw)} win the ${div} on the ${tbBy} tiebreaker at ${rec(s[0])}` : tieTop ? `${names} tie at ${rec(s[0])}` : `${name(s[0])} win the ${div} at ${rec(s[0])}`;
   let h = `<div class="rtp" style="--rl:${lc}"><button class="rtph" data-rtp="open|${dk}" aria-expanded="${isOpen}"><div><h3>ROAD TO THE PLAYOFFS</h3>
     <div class="rtpsum">${m.changed ? 'Your call' : 'Default'}: ${esc(sum)}</div></div><i class="rtpchev">${isOpen ? '▾' : '›'}</i></button>`;
   if (!isOpen) return h + '</div>';
@@ -1524,12 +1545,16 @@ function rtpBox(dv){
   const wc = w => w >= 11 ? 'Strong wild card shot' : w >= 10 ? 'In the wild card hunt' : w >= 9 ? 'Wild card bubble' : 'Likely out of the playoffs';
   let place = 0;
   h += `<p class="rtplbl">HOW IT SHAKES OUT${m.changed ? ' · <span style="color:var(--gold)">YOUR CALL</span>' : ''}</p><div class="rtpfin">` + s.map((k, i) => {
-    if (i === 0 || !m.same(k, s[i - 1])) place = i + 1;
-    const champ = i === 0 && !tieTop;
-    const tg = tieTop && m.same(k, s[0]) ? 'Tied for the lead; loser chases a wild card' : champ ? 'Division champion' : wc(wins(k));
+    if (i === 0 || !m.same(k, s[i - 1]) || (tbw && i === 1)) place = i + 1;
+    const champ = i === 0 && (!tieTop || !!tbw);
+    const tg = tbw && champ ? `Division champion · wins tiebreaker on ${tbWhy(k, s[1])}`
+      : tbw && m.same(k, s[0]) ? `Tied at ${rec(k)}, loses tiebreaker on ${tbWhy(k, s[0])} · ${wc(wins(k))}`
+      : tieTop && m.same(k, s[0]) ? 'Tied for the lead; title goes to the tiebreaker' : champ ? 'Division champion' : wc(wins(k));
     return `<div class="rtpf${champ ? ' champ' : ''}" style="--tg:${rtpGlow(k)}"><div class="pl">${place}</div><div><div class="nm">${logoImg(logo(k))}${esc(name(k))}</div><div class="tg">${tg}</div></div><div class="rc">${rec(k)}</div></div>`;
   }).join('') + '</div>';
-  if (tieTop) h += `<div class="rtptie"><b>${esc(names)}</b> finish tied at ${rec(s[0])}. The title goes to the tiebreaker.</div>`;
+  if (tieTop) h += tbw
+    ? `<div class="rtptie"><b>${esc(names)}</b> finish tied at ${rec(s[0])}. <b>${esc(name(tbw))}</b> take the ${esc(div)} on ${esc(tbWhy(tbw, s[1]))}.</div>`
+    : `<div class="rtptie"><b>${esc(names)}</b> finish tied at ${rec(s[0])}, and head-to-head, division, common games and conference records are all even. The title comes down to strength of victory or later steps.</div>`;
   h += `<p class="rtpnote">The ${conf}'s 3 wild cards go to the best teams that don't win their division. 11 wins is nearly always enough, 10 usually, 9 is the bubble.</p>`;
   // who controls their path
   h += '<p class="rtplbl" style="margin-top:1.15rem">WHO CONTROLS THEIR PATH</p><div class="rtppaths">' + m.paths.map(p =>
