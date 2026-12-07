@@ -1489,7 +1489,13 @@ async function loadRTP(dv){
     } catch(e){ D.rtp[r.abbr] = { at: Date.now(), games: null }; }
   }));
   await loadRTPBoard(dv);
+  rtpSync(dv);
   if (mTab === 'nfl' && !mDetail) mobileRender(true);
+}
+// flips made before joining (or before the board table existed) only live on this phone: send them once
+function rtpSync(dv){
+  const b = D.rtpBoard[dv.name];
+  if (PNAME && Array.isArray(b) && !b.some(x => x.user_name === PNAME) && Object.keys(rtpFlips(dv)).length) saveRTPBoard(dv);
 }
 const rtpSB = () => SB.replace(/\/picks$/, '/rtp_scenarios');
 async function loadRTPBoard(dv){
@@ -2507,7 +2513,7 @@ async function joinBoard(raw){
   PNAME = use; JOIN = { msg: '', confirm: '' };
   try { localStorage.setItem('ysName', PNAME); } catch(e){}
   syncUrl(PICKS);
-  await pullMine(); BOARDAT = 0; await loadBoard(); mobileRender(true, true);
+  await pullMine(); BOARDAT = 0; await loadBoard(); rtpTargets().forEach(rtpSync); mobileRender(true, true);
 }
 function joinPrompt(inGame){
   if (PNAME || !hasAnyPick()) return '';
