@@ -416,6 +416,21 @@ tr.cut td{border-bottom:2px dashed var(--line)}
 .nbll .nbn span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.nbll b{text-align:right}
 .nbll.mn{background:color-mix(in srgb,var(--gl,var(--gold)) 22%,transparent);box-shadow:inset 0 0 0 1px var(--gl,var(--gold));font-weight:700}
 .nbll.far{margin-top:.15rem;border-top:1px dashed var(--line);border-radius:0 0 .4rem .4rem}
+.sos .nblh h3{margin:0}
+/* NBA team ranks (phone): same look as NBA Leaders */
+.ntrl{display:grid;grid-template-columns:1.6rem 1fr 3.4rem;align-items:center;padding:.28rem .3rem;border-radius:.4rem;font-size:.92rem}
+.ntrl .nbr{color:var(--dim);font-size:.78rem}.ntrl .nbn{display:flex;align-items:center;gap:.35rem;min-width:0}.ntrl .nbn img{width:1.2rem;height:1.2rem;object-fit:contain;flex:none}
+.ntrl b{text-align:right}
+.ntrl.mn{background:color-mix(in srgb,var(--gl,var(--gold)) 22%,transparent);box-shadow:inset 0 0 0 1px var(--gl,var(--gold));font-weight:700}
+.ntrl.far{margin-top:.15rem;border-top:1px dashed var(--line);border-radius:0 0 .4rem .4rem}
+/* game screen: head to head season ranks */
+.h2hh,.h2hr{display:grid;grid-template-columns:1fr 6.2rem 1fr;align-items:center;gap:.4rem}
+.h2hh{margin-bottom:.3rem}.h2hh span{display:flex;align-items:center;gap:.35rem;font-weight:800}.h2hh span:last-child{justify-content:flex-end}.h2hh img{width:1.3rem;height:1.3rem;object-fit:contain}
+.h2hr{padding:.4rem 0;border-top:1px solid var(--line)}
+.h2hr .m{text-align:center;color:var(--dim);font-size:.78rem;font-weight:700;line-height:1.15}
+.h2hr .s{display:flex;flex-direction:column;line-height:1.15}.h2hr .s:last-child{align-items:flex-end}
+.h2hr .s b{font-size:1rem}.h2hr .s small{color:var(--dim);font-size:.72rem}
+.h2hr .s.up b{color:var(--win)}
 /* Road to the Playoffs: your NFL division's remaining schedule, tap games to flip (phone) */
 .rtp{background:var(--panel);border-radius:.6rem;padding:.75rem .85rem;border:1.5px solid var(--rl);box-shadow:0 0 .8rem color-mix(in srgb,var(--rl) 25%,transparent);min-width:0}
 .rtp h3{font-size:.95rem;letter-spacing:.1em;margin:0;color:var(--rl)}
@@ -931,6 +946,18 @@ async function loadStandings(){
       pts: val(a, 'avgPoints'), reb: val(a, 'avgRebounds'), ast: val(a, 'avgAssists'), tpm: val(a, 'avgThreePointFieldGoalsMade'),
       stk: (val(a, 'avgSteals') ?? 0) + (val(a, 'avgBlocks') ?? 0) })).filter(x => x.name && x.pts != null);
   } catch(e){}
+  try {   // NBA team season stats, all 30 teams in one request: own split and opponent split
+    const j = await getJSON('https://site.web.api.espn.com/apis/common/v3/sports/basketball/nba/statistics/byteam?region=us&lang=en&contentorigin=espn&limit=50');
+    const nm = {}; (j.categories || []).forEach(c => { if (c.names) nm[c.name] = c.names; });
+    D.nbaTeam = (j.teams || []).map(t => {
+      const cat = (n, opp) => (t.categories || []).find(c => c.name === n && (opp ? c.splitId === '900' || /opponent/i.test(c.displayName || '') : !(c.splitId === '900' || /opponent/i.test(c.displayName || ''))));
+      const v = (n, key, opp) => { const c = cat(n, opp), i = (nm[n] || []).indexOf(key); const x = c && i >= 0 ? parseFloat(c.values?.[i]) : NaN; return isNaN(x) ? null : x; };
+      const fga = v('offensive', 'avgFieldGoalsAttempted'), tpa = v('offensive', 'avgThreePointFieldGoalsAttempted');
+      return { tid: String(t.team?.id || ''), abbr: t.team?.abbreviation || '', logo: t.team?.logos?.[0]?.href || '',
+        ppg: v('offensive', 'avgPoints'), opp: v('offensive', 'avgPoints', true), tpar: fga && tpa != null ? tpa / fga * 100 : null,
+        tp: v('offensive', 'threePointFieldGoalPct'), stl: v('defensive', 'avgSteals'), tov: v('offensive', 'avgTurnovers') };
+    }).filter(x => x.tid && x.ppg != null);
+  } catch(e){}
   try {
     const j = await getJSON(`${API2}basketball/nba/standings`);
     D.nbaStand = j.children.map(conf => ({
@@ -1287,8 +1314,7 @@ function panelNBAStand(){
   // your conference first (West by default)
   const mineC = c => c.rows.some(r => myAbbr('basketball/nba', r.abbr)) ? 2 : /west/i.test(c.name) ? 1 : 0;
   const confs = [...D.nbaStand].sort((x,y) => mineC(y) - mineC(x));
-  // strength of schedule for the race your team is in, right under your conference
-  return { title:'NBA Standings', html:`<div class="confs">${confs.map((c, i) => box(c) + (PHONE ? sosBox(c) : '')).join('')}</div>` };
+  return { title:'NBA Standings', html:`<div class="confs">${confs.map(c => box(c)).join('')}</div>` };
 }
 
 /* ---------------- NBA leaders (phone): top 5 per stat, your team's players highlighted ---------------- */
@@ -1300,9 +1326,7 @@ function nblBox(){
   const R = {}; NBL_CATS.forEach(([k]) => R[k] = [...L].filter(x => x[k] != null).sort((a, b) => b[k] - a[k]));
   // each followed team's best player in a stat: [rank index, player], if the team has anyone ranked
   const best = (k, t) => { const i = R[k].findIndex(x => x.tid === String(t.id)); return i < 0 ? null : [i, R[k][i]]; };
-  const sums = fol.map(t => { const b = best('pts', t); return b ? `${esc(b[1].short)}, ${b[1].pts.toFixed(1)} PPG, #${b[0] + 1}` : ''; }).filter(Boolean);
-  const sum = sums.length ? 'Your best:' + sums.map(x => `<div style="font-weight:600">${x}</div>`).join('') : 'Season leaders in five stats';
-  let h = `<div class="nbl"><button class="nblh" data-nbl="1" aria-expanded="${NBLOPEN}"><div><h3>NBA LEADERS</h3><div class="nblsum">${sum}</div></div><i class="rtpchev">${NBLOPEN ? '▾' : '›'}</i></button>`;
+  let h = `<div class="nbl"><button class="nblh" data-nbl="1" aria-expanded="${NBLOPEN}"><div><h3>NBA LEADERS</h3></div><i class="rtpchev">${NBLOPEN ? '▾' : '›'}</i></button>`;
   if (!NBLOPEN) return h + '</div>';
   const row = (x, i, k, far) => { const t = tmOf(x);
     return `<div class="nbll ${t ? 'mn' : ''} ${far ? 'far' : ''}"${t ? ` style="--gl:${tglow(t)}"` : ''}><span class="nbr tnum">${i + 1}</span><span class="nbn">${logoImg(x.logo)}<span>${esc(x.short || x.name)}</span></span><b class="tnum">${x[k].toFixed(1)}</b></div>`; };
@@ -1315,11 +1339,52 @@ function nblBox(){
   return h + '</div>';
 }
 
+/* ---------------- NBA team ranks (phone): top 5 teams per stat, your teams highlighted ----------------
+   Same layout as NBA Leaders. Rank 1 = best: for points allowed and turnovers that's the lowest.
+   3PT rate (share of shots from three) is a style stat, ranked by volume. */
+const NTR_CATS = [['ppg', 'OFFENSE', 'PPG', 1, 1], ['opp', 'DEFENSE', 'PTS ALLOWED', 0, 1], ['tpar', '3PT RATE', '% OF SHOTS', 1, 1],
+  ['tp', '3PT %', 'SHOOTING', 1, 1], ['stl', 'STEALS', 'SPG', 1, 1], ['tov', 'TURNOVERS', 'PER GAME', 0, 1]];
+let NTROPEN = false;
+function ntrSorted(k, hi){ return [...(D.nbaTeam || [])].filter(x => x[k] != null).sort((a, b) => hi ? b[k] - a[k] : a[k] - b[k]); }
+function ntrRank(k, hi, tid){ const L = ntrSorted(k, hi), me = L.find(x => x.tid === String(tid)); if (!me) return null;
+  return 1 + L.filter(x => hi ? x[k] > me[k] : x[k] < me[k]).length; }
+const ntrFmt = (k, v) => k === 'tpar' || k === 'tp' ? v.toFixed(1) + '%' : v.toFixed(1);
+const ordN = n => n + (['th', 'st', 'nd', 'rd'][(n % 100 - 20) % 10] || ['th', 'st', 'nd', 'rd'][n % 100] || 'th');
+function ntrBox(){
+  const T = D.nbaTeam; if (!T || !T.length || hiddenGames('basketball/nba').length) return '';
+  const fol = CFG.mnTeams.filter(t => t.path === 'basketball/nba' && t.id).slice(0, 3);
+  const tmOf = x => fol.find(t => String(t.id) === x.tid) || null;
+  let h = `<div class="nbl"><button class="nblh" data-ntr="1" aria-expanded="${NTROPEN}"><div><h3>TEAM RANKS</h3></div><i class="rtpchev">${NTROPEN ? '▾' : '›'}</i></button>`;
+  if (!NTROPEN) return h + '</div>';
+  const row = (x, k, hi, far) => { const t = tmOf(x), r = ntrRank(k, hi, x.tid);
+    return `<div class="ntrl ${t ? 'mn' : ''} ${far ? 'far' : ''}"${t ? ` style="--gl:${tglow(t)}"` : ''}><span class="nbr tnum">${r}</span><span class="nbn">${logoImg(x.logo)}<span>${esc(x.abbr)}</span></span><b class="tnum">${ntrFmt(k, x[k])}</b></div>`; };
+  NTR_CATS.forEach(([k, name, unit, hi]) => {
+    const L = ntrSorted(k, hi), top = L.slice(0, 5);
+    const extra = fol.map(t => L.findIndex(x => x.tid === String(t.id))).filter(i => i >= 5).sort((a, b) => a - b).map(i => L[i]);
+    h += `<div class="nblc"><h4>${name} <span style="font-weight:400">(${unit})</span></h4>${top.map(x => row(x, k, hi)).join('')}${extra.map(x => row(x, k, hi, true)).join('')}</div>`;
+  });
+  return h + `<div class="dim" style="font-size:.72rem;margin-top:.6rem">Rank of 30. Defense and turnovers: fewest = 1st. 3PT rate is share of shots from three, ranked by volume.</div></div>`;
+}
+// game screen: both teams' season numbers and league rank, side by side
+function h2hBox(a, h){
+  const T = D.nbaTeam; if (!T || !T.length) return '<div class="dim">Season stats not available</div>';
+  const fa = T.find(x => x.tid === String(a.id)), fh = T.find(x => x.tid === String(h.id));
+  if (!fa || !fh) return '<div class="dim">Season stats not available</div>';
+  const rows = NTR_CATS.map(([k, name, unit, hi]) => {
+    if (fa[k] == null || fh[k] == null) return '';
+    const ra = ntrRank(k, hi, fa.tid), rh = ntrRank(k, hi, fh.tid), style = k === 'tpar';
+    const up = (r, o) => !style && r < o ? 'up' : '';
+    return `<div class="h2hr"><span class="s ${up(ra, rh)}"><b class="tnum">${ntrFmt(k, fa[k])}</b><small>${ordN(ra)}</small></span><span class="m">${name}<br><span style="font-weight:400;font-size:.68rem">${unit}</span></span><span class="s ${up(rh, ra)}"><b class="tnum">${ntrFmt(k, fh[k])}</b><small>${ordN(rh)}</small></span></div>`;
+  }).join('');
+  return `<div class="h2hh"><span>${logoImg(a.logo)}${esc(a.abbr)}</span><span></span><span>${esc(h.abbr)}${logoImg(h.logo)}</span></div>${rows}
+    <div class="dim" style="font-size:.72rem;margin-top:.4rem">Full season so far, against all opponents. Not just games between these two teams. League rank of 30; green = better rank. 3PT rate shows style, not quality, so it isn't colored.</div>`;
+}
+
 /* ---------------- NBA strength of schedule: next 5 or 10 ----------------
    For your team and every team within 3 games of it in the conference: the next N opponents'
    combined win %, home games, and back-to-backs. Built from each team's ESPN schedule plus
    the standings we already load. */
-let SOSN = 10; const SOSOPEN = {}; D.sos = {};
+let SOSN = 10; const SOSOPEN = {}; D.sos = {}; let SOSBOX = false;   // SOSBOX: whole panel open (collapsed on load)
 const gbBetween = (a, b) => Math.abs((a.w - b.w) + (b.l - a.l)) / 2;
 const pct3 = v => v == null ? '–' : (v >= 1 ? '1.000' : v.toFixed(3).replace(/^0/, ''));
 // one race per team you picked: teams within 5 games ahead, plus the next two behind within 5.
@@ -1366,10 +1431,18 @@ function sosCalc(abbr, n){
   return { n: up.length, opp: k ? sum / k : null, home: up.filter(g => g.home).length, b2b, rows };
 }
 function sosBox(conf){ return sosGroups(conf).map(sosPanel).join(''); }
+// phone NBA tab: strength of schedule sits with NBA Leaders and Team Ranks, above the standings (your conference first)
+function sosAll(){
+  if (!PHONE || !D.nbaStand || hiddenGames('basketball/nba').length) return '';
+  const mineC = c => c.rows.some(r => myAbbr('basketball/nba', r.abbr)) ? 2 : /west/i.test(c.name) ? 1 : 0;
+  return [...D.nbaStand].sort((x, y) => mineC(y) - mineC(x)).map(sosBox).join('');
+}
+const sosHead = () => `<button class="nblh" data-sosbox="1" aria-expanded="${SOSBOX}"><div><h3>STRENGTH OF SCHEDULE</h3></div><i class="rtpchev">${SOSBOX ? '▾' : '›'}</i></button>`;
 function sosPanel(list){
+  if (!SOSBOX) return `<div class="nbl sos">${sosHead()}</div>`;
   loadSOS(list);
   const calc = list.map(x => ({ ...x, c: sosCalc(x.r.abbr, SOSN) }));
-  if (calc.some(x => !x.c)) return `<div class="box sos"><h3>STRENGTH OF SCHEDULE</h3><div class="dim">Loading schedules…</div></div>`;
+  if (calc.some(x => !x.c)) return `<div class="nbl sos">${sosHead()}<div class="dim">Loading schedules…</div></div>`;
   // standings order; the easiest and hardest stretches get colored
   const opps = calc.map(x => x.c.opp).filter(v => v != null), lo = Math.min(...opps), hi = Math.max(...opps);
   const oc = v => v == null || lo === hi ? '' : v === lo ? 'easy' : v === hi ? 'hard' : '';
@@ -1377,7 +1450,7 @@ function sosPanel(list){
     return `<div class="sosl ${x.me ? 'me' : ''}" data-sos="${esc(x.r.abbr)}"><span class="sost">${logoImg(x.r.logo)}${esc(x.r.abbr)}<small>${x.r.w}-${x.r.l}</small></span>
       <span><b class="${oc(c.opp)}">${pct3(c.opp)}</b></span><span><b>${c.home}</b></span><span><b>${c.b2b}</b></span><i>${open ? '▾' : '›'}</i></div>` +
       (open ? `<div class="sosx">${c.rows.map(g => `<div><span>${fmt(new Date(g.date), { weekday: 'short', month: 'numeric', day: 'numeric' })}</span><span>${g.home ? 'vs' : '@'} ${esc(g.opp)}</span><span>${pct3(g.p)}</span><span>${g.b2b ? '<em>B2B</em>' : ''}</span></div>`).join('')}</div>` : ''); };
-  return `<div class="box sos"><h3>STRENGTH OF SCHEDULE</h3>
+  return `<div class="nbl sos">${sosHead()}
     <div class="sosh"><span><button class="${SOSN === 5 ? 'on' : ''}" data-sosn="5">Next 5</button><button class="${SOSN === 10 ? 'on' : ''}" data-sosn="10">Next 10</button></span><small class="dim">Tap a team for its games</small></div>
     <div class="sosl soshd"><span></span><span>OPP WIN %</span><span>HOME</span><span>B2B</span><i></i></div>
     ${calc.map(line).join('')}
@@ -1852,6 +1925,8 @@ function panelGame(g){
         ? `${c1}<div class="box"><h3>GAME LEADERS</h3>${leadersBox(sum, e, 'Leaders not available')}</div><div class="box"><h3>BOX SCORE</h3>${boxScoreBox(sum, e.teams[0])}<div style="height:1rem"></div>${boxScoreBox(sum, e.teams[1])}</div>`
         : `${c1}<div class="box"><h3>GAME LEADERS</h3>${leadersBox(sum, e, 'Leaders not available')}</div><div class="box">${PHONE && !g.path.includes('basketball') ? `<h3>SCORING</h3>${scoringBox(sum, 0, false, g.path)}<h3 style="margin-top:1rem">TOP PERFORMERS</h3>` : '<h3>TOP PERFORMERS</h3>'}${performersBox(sum, e)}</div>`);
   }
+  // season averages and league ranks, both teams: before, during and after the game (phone NBA)
+  if (PHONE && g.path === 'basketball/nba') cols += `<div class="box"><h3>SEASON AVERAGES + RANK</h3>${h2hBox(a, h)}</div>`;
   // picks sit on top before tipoff (time to pick); during and after the game they move to the bottom
   if (PHONE) cols = e.state === 'pre' ? picksBox(e, sum, g.path) + cols : cols + picksBox(e, sum, g.path);
   const isMN = CFG.mnTeams.some(t => e.teams.some(x => x.id === t.id && t.path === g.path));
@@ -3008,7 +3083,7 @@ function mobileContent(){
   switch (mTab){
     case 'mn':   return installCard() + shieldBar() + mnList();
     case 'nfl':  return `<div class="sub">${esc(panelNFL().title)}</div>` + panelNFL().html + `<div class="sub" style="margin-top:1.2rem">Standings</div>` + panelNFLStand().html;
-    case 'nba':  return panelNBA().html + `<div style="margin-top:1.2rem"></div>` + (nblBox() || '') + `<div class="sub" style="margin-top:1.2rem">Standings</div>` + panelNBAStand().html;
+    case 'nba':  return panelNBA().html + `<div style="margin-top:1.2rem"></div>` + (nblBox() || '') + (ntrBox() || '') + sosAll() + `<div class="sub" style="margin-top:1.2rem">Standings</div>` + panelNBAStand().html;
     case 'wr':   return panelWrestling().html;
     case 'news': return panelNews().html;
     case 'pk':   return panelPicks();
@@ -3061,7 +3136,7 @@ function closeGame(){ mDetail = null; mobileRender(); }
 window.addEventListener('popstate', () => { if (mDetail) closeGame(); });
 document.addEventListener('click', ev => {
   if (!PHONE) return;
-  const t = ev.target.closest('[data-nbl],[data-rtp],[data-rtpg],[data-remind],[data-pklg2],[data-sos],[data-sosn],[data-bxs],[data-join],[data-joinno],[data-bet],[data-install],[data-installx],[data-pick],[data-pkdone],[data-pklg],[data-pkt],[data-pkrm],[data-pkshare],[data-pkmn],[data-shield],[data-reveal],[data-tab],[data-back],[data-gid],[data-mn]');
+  const t = ev.target.closest('[data-nbl],[data-ntr],[data-sosbox],[data-rtp],[data-rtpg],[data-remind],[data-pklg2],[data-sos],[data-sosn],[data-bxs],[data-join],[data-joinno],[data-bet],[data-install],[data-installx],[data-pick],[data-pkdone],[data-pklg],[data-pkt],[data-pkrm],[data-pkshare],[data-pkmn],[data-shield],[data-reveal],[data-tab],[data-back],[data-gid],[data-mn]');
   if (!t) return;
   if (t.dataset.remind){
     if (REMBUSY) return; REMBUSY = true; mobileRender(true);
@@ -3082,6 +3157,8 @@ document.addEventListener('click', ev => {
   }
   if (t.dataset.pklg2){ PKLG = t.dataset.pklg2; try { localStorage.setItem('ysPkLg', PKLG); } catch(e){} BOARDAT = 0; loadBoard().then(() => { if (mTab === 'pk' && !mDetail) mobileRender(true); }); mobileRender(true); return; }
   if (t.dataset.nbl){ NBLOPEN = !NBLOPEN; mobileRender(true); return; }
+  if (t.dataset.ntr){ NTROPEN = !NTROPEN; mobileRender(true); return; }
+  if (t.dataset.sosbox){ SOSBOX = !SOSBOX; mobileRender(true); return; }
   if (t.dataset.rtp || t.dataset.rtpg){ rtpClick(t); return; }
   if (t.dataset.sosn){ SOSN = +t.dataset.sosn; mobileRender(true); return; }
   if (t.dataset.sos){ SOSOPEN[t.dataset.sos] = !SOSOPEN[t.dataset.sos]; mobileRender(true); return; }
