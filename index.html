@@ -544,7 +544,8 @@ tr.cut td{border-bottom:2px dashed var(--line)}
 .inst1{padding:.55rem 2rem .55rem .8rem;font-size:.85rem}
 .inst1 .instx{top:.15rem}
 .irow{display:flex;align-items:center;gap:.6rem}.irow>span{flex:1}
-.isteps{display:flex;align-items:center;flex-wrap:wrap;gap:.25rem;margin-top:.4rem;font-size:.74rem;white-space:nowrap}
+.irow .revbtn{padding:.3rem .9rem;font-size:.85rem;flex:none}
+.isteps{display:flex;align-items:center;flex-wrap:wrap;gap:.2rem;margin:.4rem -1.4rem 0 0;font-size:.72rem;white-space:nowrap}
 .isteps i{font-style:normal;color:var(--dim)}
 .ichip{display:inline-flex;align-items:center;gap:.25rem;background:var(--panel2);border:1px solid var(--line);border-radius:.5rem;padding:.15rem .4rem;color:#4ea1ff}
 .ichip span{color:var(--text)}
@@ -3292,7 +3293,7 @@ function installCard(){
   if (!PHONE || installed() || !CFG.mnTeams.length || VISITDAYS < 3) return '';
   const st = installState();
   if (st.done || (st.n || 0) >= 3 || (st.n && Date.now() - (st.at || 0) < 30 * 864e5)) return '';
-  const ic = p => `<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${p}</svg>`;
+  const ic = p => `<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${p}</svg>`;
   const SHARE = ic('<path d="M12 3v12"/><path d="M8 7l4-4 4 4"/><path d="M5 11v8a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-8"/>');
   const PLUS = ic('<rect x="4" y="4" width="16" height="16" rx="4"/><path d="M12 8v8M8 12h8"/>');
   const chip = (icon, label) => `<span class="ichip">${icon}${label ? `<span>${label}</span>` : ''}</span>`;
