@@ -9,6 +9,9 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <link rel="manifest" href="manifest.json">
+<link rel="canonical" href="https://yourscores.github.io/">
+<script>/* one link for everyone: any other host serving this page sends people to yourscores.github.io */
+if (/^https?:$/.test(location.protocol) && !/^(yourscores\.github\.io|localhost|127\.0\.0\.1)$/.test(location.hostname)) location.replace('https://yourscores.github.io/' + location.search + location.hash);</script>
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-192.png">
 <style>
@@ -538,6 +541,13 @@ tr.cut td{border-bottom:2px dashed var(--line)}
 .inst p{margin:.2rem 0 .5rem;color:var(--dim)}
 .inst ol{margin:.3rem 0 0;padding-left:1.2rem;line-height:1.6}
 .inst .revbtn{margin:0}
+.inst1{padding:.55rem 2rem .55rem .8rem;font-size:.85rem}
+.inst1 .instx{top:.15rem}
+.irow{display:flex;align-items:center;gap:.6rem}.irow>span{flex:1}
+.isteps{display:flex;align-items:center;flex-wrap:wrap;gap:.3rem;margin-top:.4rem;font-size:.78rem}
+.isteps i{font-style:normal;color:var(--dim)}
+.ichip{display:inline-flex;align-items:center;gap:.3rem;background:var(--panel2);border:1px solid var(--line);border-radius:.5rem;padding:.2rem .45rem;color:#4ea1ff}
+.ichip span{color:var(--text)}
 .instx{position:absolute;top:.35rem;right:.5rem;background:none;border:0;color:var(--dim);font-size:1.4rem;line-height:1;padding:.2rem .4rem}
 /* upsets */
 .ups{background:#ff7a1a;color:#111;font-weight:900;font-size:.62em;letter-spacing:.06em;padding:.1em .45em;border-radius:.3em;margin-left:.4em;white-space:nowrap;align-self:center}
@@ -3263,10 +3273,9 @@ async function sharePicks(btn){
 }
 document.addEventListener('input', ev => { if (ev.target.id === 'pkq'){ pkQuery = ev.target.value; pickerList(); } });
 
-/* ---------------- add-to-home-screen helper ----------------
-   Android/Chrome: a button that opens the browser's own install prompt.
-   iPhone: Apple allows no prompt, so a short card shows the Share > Add to Home Screen steps.
-   Hidden once installed; if dismissed it comes back once, a day or more later. */
+/* ---------------- add-to-home-screen nudge ----------------
+   One line, shown in a browser tab from the 3rd day someone opens the app. Android: the browser's own install
+   prompt when it offers one. iPhone: no prompt exists, so a tiny picture of the taps. Dismissed: back in 30 days, 3 times at most. */
 let installEvt = null;
 const IS_IOS = /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 let appOnPhone = false;   // the app is already installed, even though this is a browser tab
@@ -3275,16 +3284,27 @@ if (navigator.getInstalledRelatedApps) navigator.getInstalledRelatedApps().then(
 window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvt = e; if (PHONE && !mDetail && !mPick && mTab === 'mn') mobileRender(true); });
 window.addEventListener('appinstalled', () => { try { localStorage.setItem('ysInstall', JSON.stringify({ done: 1 })); } catch(e){} if (PHONE) mobileRender(true); });
 function installState(){ try { return JSON.parse(localStorage.getItem('ysInstall') || '{}'); } catch(e){ return {}; } }
+// count the days this browser has opened the app
+let VISITDAYS = 0;
+try { const v = JSON.parse(localStorage.getItem('ysVisits') || '{}'), d = new Date().toDateString();
+  VISITDAYS = (v.n || 0) + (v.d === d ? 0 : 1); localStorage.setItem('ysVisits', JSON.stringify({ n: VISITDAYS, d })); } catch(e){}
 function installCard(){
-  if (!PHONE || installed() || !CFG.mnTeams.length) return '';
+  if (!PHONE || installed() || !CFG.mnTeams.length || VISITDAYS < 3) return '';
   const st = installState();
-  if (st.done || (st.n || 0) >= 2 || (st.n && Date.now() - (st.at || 0) < 864e5)) return '';
-  const share = `<svg viewBox="0 0 24 24" width="18" height="18" style="vertical-align:-3px" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="M8 7l4-4 4 4"/><path d="M5 11v8a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-8"/></svg>`;
-  let body;
-  if (installEvt) body = `<p>One tap and it opens like an app, full screen.</p><button class="revbtn" data-install>Add to home screen</button>`;
-  else if (IS_IOS) body = `<ol><li>Tap the <b>Share</b> button ${share} <span class="dim">(bottom of Safari, top right in Chrome)</span></li><li>Scroll down and tap <b>Add to Home Screen</b></li><li>Tap <b>Add</b></li></ol>`;
-  else body = `<ol><li>Tap the <b>⋮</b> menu at the top right of Chrome</li><li>Tap <b>Add to Home screen</b> or <b>Install app</b></li><li>Tap <b>Install</b> (or <b>Add</b>)</li></ol><p style="margin-top:.4rem">If the menu shows <b>Open app</b> instead, it's already installed. Look for YourScores on your home screen.</p>`;
-  return `<div class="inst"><button class="instx" data-installx aria-label="Dismiss">×</button><b>Put YourScores on your home screen</b>${body}</div>`;
+  if (st.done || (st.n || 0) >= 3 || (st.n && Date.now() - (st.at || 0) < 30 * 864e5)) return '';
+  const ic = p => `<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${p}</svg>`;
+  const SHARE = ic('<path d="M12 3v12"/><path d="M8 7l4-4 4 4"/><path d="M5 11v8a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-8"/>');
+  const PLUS = ic('<rect x="4" y="4" width="16" height="16" rx="4"/><path d="M12 8v8M8 12h8"/>');
+  const chip = (icon, label) => `<span class="ichip">${icon}${label ? `<span>${label}</span>` : ''}</span>`;
+  const steps = a => `<div class="isteps">${a.join('<i>›</i>')}</div>`;
+  const x = `<button class="instx" data-installx aria-label="Dismiss">×</button>`;
+  if (installEvt) return `<div class="inst inst1">${x}<div class="irow"><span>Put YourScores on your home screen.</span><button class="revbtn" data-install>Add</button></div></div>`;
+  let pic;
+  if (IS_IOS){
+    const ua = navigator.userAgent, safari = !/CriOS|FxiOS|EdgiOS|OPiOS/.test(ua), ver = +((ua.match(/Version\/(\d+)/) || [])[1] || 0);
+    pic = steps([...(safari && ver >= 26 ? [chip('<b>•••</b>')] : []), chip(SHARE, 'Share'), chip(PLUS, 'Add to Home Screen')]);
+  } else pic = steps([chip('<b>⋮</b>'), chip(PLUS, 'Add to Home screen')]);
+  return `<div class="inst inst1">${x}<div class="irow"><span>Add to your home screen${IS_IOS ? '. Game-day alerts need it on iPhone.' : '.'}</span></div>${pic}</div>`;
 }
 async function doInstall(){
   if (!installEvt) return;
@@ -3295,6 +3315,38 @@ async function doInstall(){
   mobileRender(true);
 }
 if (PHONE && 'serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+
+/* ---------------- always the latest version ----------------
+   On open, and when someone comes back to the app after 10+ minutes, re-download this page and compare its size with the
+   copy running now. If it changed, reload. Name, teams and picks are in localStorage, so a reload keeps them.
+   Phones reload only on open or return (never mid-scroll); the TV checks every 30 minutes. */
+let verBase = 0, verAt = 0, verNew = false;
+try { verBase = performance.getEntriesByType('navigation')[0]?.decodedBodySize || 0; } catch(e){}
+async function verCheck(){
+  if (!/^https?:$/.test(location.protocol) || Date.now() - verAt < 10 * 6e4) return;
+  verAt = Date.now();
+  try {
+    const r = await fetch(location.pathname + '?ysv=' + Date.now(), { cache: 'no-store' });
+    if (!r.ok) return;
+    const n = (await r.arrayBuffer()).byteLength;
+    if (!verBase){ verBase = n; return; }
+    if (n === verBase) return;
+    // already reloaded once for this exact copy: take it as current, so an odd size report can never cause a reload loop
+    let done = 0; try { done = +localStorage.getItem('ysVerN') || 0; } catch(e){}
+    if (done === n){ verBase = n; return; }
+    try { localStorage.setItem('ysVerN', n); } catch(e){}
+    if (PHONE && document.visibilityState !== 'visible'){ verNew = true; return; }
+    location.reload();
+  } catch(e){}
+}
+setTimeout(verCheck, 1500);
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState !== 'visible') return;
+  if (verNew){ location.reload(); return; }
+  verCheck();
+});
+window.addEventListener('pageshow', e => { if (e.persisted) verCheck(); });
+if (!PHONE) setInterval(verCheck, 30 * 6e4);
 
 /* ---------------- push alerts (web push): pick reminders + game-day alerts ----------------
    This phone's push address is saved by the Supabase 'remind' function with two switches:

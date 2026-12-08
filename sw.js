@@ -1,8 +1,12 @@
 // Service worker: lets phones offer "Install app" and shows pick reminders. It caches nothing: pages always load fresh.
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', e => e.waitUntil(self.clients.claim()));
+// opening the app always checks the server for a newer page (no 10-minute browser cache)
 self.addEventListener('fetch', e => {
-  if (e.request.mode === 'navigate') e.respondWith(fetch(e.request));
+  if (e.request.mode !== 'navigate') return;
+  e.respondWith(fetch(e.request.url, { cache: 'no-cache', credentials: 'same-origin' })
+    .then(r => r.redirected ? Response.redirect(r.url, 302) : r)
+    .catch(() => fetch(e.request)));
 });
 self.addEventListener('push', e => {
   let d = {};
