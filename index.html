@@ -265,6 +265,8 @@ tr.cut td{border-bottom:2px dashed var(--line)}
 
 /* ---------------- phone layout ---------------- */
 #tabs{display:none}
+#tabrow{display:contents}
+#tabedit{display:none}
 @media (max-width: 820px){
   html{font-size:15px;overflow:auto;cursor:auto}
   body{height:auto;min-height:100vh;width:auto;padding:0 .7rem 2rem;display:block}
@@ -281,7 +283,10 @@ tr.cut td{border-bottom:2px dashed var(--line)}
   .alrow small{display:block;color:var(--dim);font-size:.75rem}
   .alrow .revbtn{flex:none;margin:0;font-size:.85rem;padding:.45rem 1rem;min-width:4.6rem}
   .alrow .revbtn.off{background:none;color:var(--dim);border:1px solid var(--line)}
-  #tabs{display:flex;width:100%;gap:.3rem;overflow-x:auto;scrollbar-width:none;scroll-behavior:smooth}
+  #tabrow{display:flex;width:100%;gap:.3rem;align-items:stretch}
+  #tabedit:not([hidden]){display:flex;flex:none;align-items:center;gap:.3rem;background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:.45rem;padding:.55rem .6rem;font:inherit;font-weight:800;font-size:.82rem;letter-spacing:.04em}
+  #tabedit svg{width:.95rem;height:.95rem;fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}
+  #tabs{display:flex;flex:1;min-width:0;width:100%;gap:.3rem;overflow-x:auto;scrollbar-width:none;scroll-behavior:smooth}
   #tabs::-webkit-scrollbar{display:none}
   #tabs.fr{-webkit-mask-image:linear-gradient(90deg,#000 82%,transparent);mask-image:linear-gradient(90deg,#000 82%,transparent)}
   #tabs.fl{-webkit-mask-image:linear-gradient(90deg,transparent,#000 18%);mask-image:linear-gradient(90deg,transparent,#000 18%)}
@@ -353,11 +358,8 @@ tr.cut td{border-bottom:2px dashed var(--line)}
   #wx{display:none}
 }
 /* delay bar, team picker */
-.shbar{flex-wrap:nowrap}
-.shbar>span{flex:none;white-space:nowrap}
-.shb{display:flex;gap:.4rem;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;min-width:0;flex:0 1 auto;margin-left:auto}
-.shb::-webkit-scrollbar{display:none}
-.shbar .shb button{flex:none}
+.shbar{flex-wrap:wrap}
+.shb{display:flex;gap:.4rem;flex-wrap:wrap;justify-content:flex-end}
 .shbar .shb button{display:flex;align-items:center;gap:.25rem;padding:.25rem .45rem;border-radius:1rem;opacity:.55}
 .shbar .shb button img{width:1.35rem;height:1.35rem;object-fit:contain}
 .shbar .shb button.on{opacity:1;border:2px solid var(--gl);box-shadow:0 0 .5rem color-mix(in srgb,var(--gl) 70%,transparent);color:#fff;font-size:.7rem}
@@ -365,8 +367,6 @@ tr.cut td{border-bottom:2px dashed var(--line)}
 .shbar .shb .shlg{font-size:.62rem;font-weight:800;color:var(--dim);letter-spacing:.03em}
 .shbar .shb button.on .shlg{color:#fff}
 .subrow{display:flex;align-items:center;justify-content:space-between}
-.shbar .editbtn,.editbtn{flex:none;display:flex;align-items:center;gap:.3rem;white-space:nowrap;background:var(--panel);border:1px solid var(--line);color:var(--text);border-radius:1rem;padding:.35rem .65rem;font-size:.78rem;font-weight:700}
-.editbtn svg{width:.85rem;height:.85rem;fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}
 .tlc{flex:none;color:var(--dim);font-style:normal;font-size:1.3rem;font-weight:800;margin:0 -.2rem 0 -.3rem}
 .pk{display:flex;flex-direction:column;gap:.7rem;min-width:0;max-width:100%}
 .pkhead{display:flex;align-items:center;justify-content:space-between;font-size:1.15rem}
@@ -580,7 +580,7 @@ tr.cut td{border-bottom:2px dashed var(--line)}
   <div id="wx"></div>
   <div id="clock" class="tnum"></div>
   <button id="bell" data-bell aria-label="Alerts" hidden><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg></button>
-  <nav id="tabs"></nav>
+  <div id="tabrow"><nav id="tabs"></nav><button id="tabedit" data-pick hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16v4zM14 6l4 4"/></svg>Edit</button></div>
 </div>
 <div id="stage"></div>
 <div id="ticker"><div id="tlabel">SCORES</div><div id="twrap"><div id="track"></div></div></div>
@@ -1128,13 +1128,12 @@ function hiddenBox(e, what){
 }
 function shieldBar(){
   const ts = CFG.mnTeams.filter((t,i) => { if (!t.events) return false; const st = teamState(t,i); return !st.off && !st.idle; });
-  const edit = '<button class="editbtn" data-pick><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16v4zM14 6l4 4"/></svg>Edit teams</button>';
-  if (!ts.length) return CFG.mnTeams.length ? `<div class="shbar" style="justify-content:flex-end">${edit}</div>` : '';
+  if (!ts.length) return '';
   // same school in two sports (Iowa football and basketball) shares a logo: tag those with the league
   const n = {}; CFG.mnTeams.forEach(t => { const k = t.logo || t.label; n[k] = (n[k] || 0) + 1; });
   return `<div class="shbar"><span>Hide scores <small class="shhr">· 12 hrs</small></span><div class="shb">${ts.map(t => { const on = SH.on[tkey(t)];
     const tag = n[t.logo || t.label] > 1 ? `<small class="shlg">${esc((lgOf(t.path)?.code || '').toUpperCase())}</small>` : '';
-    return `<button data-shield="${esc(tkey(t))}" class="${on ? 'on' : ''}" style="--gl:${tglow(t)}" title="${esc(t.label)}">${logoImg(t.logo)}${tag}${on ? '<b>ON</b>' : ''}</button>`; }).join('')}</div>${edit}</div>`;
+    return `<button data-shield="${esc(tkey(t))}" class="${on ? 'on' : ''}" style="--gl:${tglow(t)}" title="${esc(t.label)}">${logoImg(t.logo)}${tag}${on ? '<b>ON</b>' : ''}</button>`; }).join('')}</div></div>`;
 }
 
 /* ---------------- panels ---------------- */
@@ -3470,6 +3469,7 @@ function mobileRender(keepScroll, force){
   if (!tl.some(([k]) => k === mTab)) mTab = 'mn';
   $('#tabs').innerHTML = tl.map(([k,l]) => `<button data-tab="${k}" class="${k === mTab && !mDetail ? 'on' : ''}">${l}${liveDot[k] ? '<i class="ld8"></i>' : ''}</button>`).join('');
   const onTab = $('#tabs button.on'); if (onTab){ const tb = $('#tabs'); tb.scrollLeft = onTab.offsetLeft - (tb.clientWidth - onTab.offsetWidth) / 2; }
+  $('#tabedit').hidden = !(mTab === 'mn' && !mDetail && !mPick && CFG.mnTeams.length);
   tabFade();
   if (mPick){ $('#stage').innerHTML = `<div class="panel show mp">${pickerHTML()}</div>`; pickerList(); return; }
   $('#stage').innerHTML = `<div class="panel show mp">${bellSheet()}${mobileContent()}</div>`; bellBtn();
