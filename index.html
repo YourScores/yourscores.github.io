@@ -544,9 +544,9 @@ tr.cut td{border-bottom:2px dashed var(--line)}
 .inst1{padding:.55rem 2rem .55rem .8rem;font-size:.85rem}
 .inst1 .instx{top:.15rem}
 .irow{display:flex;align-items:center;gap:.6rem}.irow>span{flex:1}
-.isteps{display:flex;align-items:center;flex-wrap:wrap;gap:.3rem;margin-top:.4rem;font-size:.78rem}
+.isteps{display:flex;align-items:center;flex-wrap:wrap;gap:.25rem;margin-top:.4rem;font-size:.74rem;white-space:nowrap}
 .isteps i{font-style:normal;color:var(--dim)}
-.ichip{display:inline-flex;align-items:center;gap:.3rem;background:var(--panel2);border:1px solid var(--line);border-radius:.5rem;padding:.2rem .45rem;color:#4ea1ff}
+.ichip{display:inline-flex;align-items:center;gap:.25rem;background:var(--panel2);border:1px solid var(--line);border-radius:.5rem;padding:.15rem .4rem;color:#4ea1ff}
 .ichip span{color:var(--text)}
 .instx{position:absolute;top:.35rem;right:.5rem;background:none;border:0;color:var(--dim);font-size:1.4rem;line-height:1;padding:.2rem .4rem}
 /* upsets */
@@ -3304,7 +3304,7 @@ function installCard(){
     const ua = navigator.userAgent, safari = !/CriOS|FxiOS|EdgiOS|OPiOS/.test(ua), ver = +((ua.match(/Version\/(\d+)/) || [])[1] || 0);
     pic = steps([...(safari && ver >= 26 ? [chip('<b>•••</b>')] : []), chip(SHARE, 'Share'), chip(PLUS, 'Add to Home Screen')]);
   } else pic = steps([chip('<b>⋮</b>'), chip(PLUS, 'Add to Home screen')]);
-  return `<div class="inst inst1">${x}<div class="irow"><span>Add to your home screen${IS_IOS ? '. Game-day alerts need it on iPhone.' : '.'}</span></div>${pic}</div>`;
+  return `<div class="inst inst1">${x}<div class="irow"><span>Add to your home screen${IS_IOS ? ' (iPhone alerts need it)' : ''}:</span></div>${pic}</div>`;
 }
 async function doInstall(){
   if (!installEvt) return;
