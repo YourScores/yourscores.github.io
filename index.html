@@ -424,11 +424,16 @@ tr.cut td{border-bottom:2px dashed var(--line)}
 .wban img{width:3.2rem;height:3.2rem;object-fit:contain;flex:none}
 .wban b{display:block;font-size:1.35rem;letter-spacing:.08em;color:#fff}.wban small{color:#c4c8c8;font-size:.78rem}
 .wphoto{display:block;width:100%;height:auto;border-radius:.8rem;margin:0 0 1rem;border:2px solid #236192}
-.pg{width:100%;border-collapse:collapse;font-size:.92rem}
-.pg th{text-transform:none;font-size:.68rem;color:var(--dim);font-weight:800;text-align:center;padding:.15rem .2rem .35rem;letter-spacing:.04em}.pg th small{display:block;font-weight:600;font-size:.66rem;opacity:.8;letter-spacing:0}
-.pg td{text-align:center;padding:.45rem .2rem;border-top:1px solid var(--line);font-weight:800}.pg td small{display:block;font-size:.62rem;color:var(--dim);font-weight:600}
-.pg td.n{text-align:left;max-width:6.5rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.pg tr.me td.n{color:var(--gold)}
-.pg td.W{color:#3ddc84}.pg td.L{color:#ff6b6b}.pg td.P{color:var(--dim)}.pg td.pt{color:var(--gold);font-size:1.05rem}
+/* results table: tight enough to fit a 320px phone; if it still can't (huge system font), the middle scrolls while name and PTS stay pinned */
+.pgw{overflow-x:auto;--pgbg:#0e2644}.wpg.vk .pgw{--pgbg:#311a57}
+.pg{width:100%;border-collapse:collapse;font-size:.8rem}
+.pg .aitag{display:none}.wpg .box:has(.pgw){padding-left:.8rem;padding-right:.8rem}
+.pgw.sc td.n,.pgw.sc th:first-child{position:sticky;left:0;z-index:1;background:var(--pgbg)}.pgw.sc td.pt,.pgw.sc th.pt{position:sticky;right:0;z-index:1;background:var(--pgbg)}
+.pgw.sc tr.bot td.n,.pgw.sc tr.bot td.pt{background:linear-gradient(rgba(58,141,222,.08),rgba(58,141,222,.08)),var(--pgbg)}
+.pg th{white-space:normal;text-transform:none;font-size:.64rem;color:var(--dim);font-weight:800;text-align:center;padding:.15rem .12rem .35rem;letter-spacing:.02em}.pg th small{display:block;font-weight:600;font-size:.66rem;opacity:.8;letter-spacing:0}
+.pg td{text-align:center;padding:.45rem .1rem;border-top:1px solid var(--line);font-weight:800}.pg td small{display:block;font-size:.62rem;color:var(--dim);font-weight:600}
+.pg td.n{text-align:left;padding-left:0}.pg td.n span.nm{display:block;max-width:5.6rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.pg tr.me td.n{color:var(--gold)}
+.pg td.W{color:#3ddc84}.pg td.L{color:#ff6b6b}.pg td.P{color:var(--dim)}.pg td.pt{color:var(--gold);font-size:.95rem;padding-right:0;padding-left:.25rem}
 .wpg .pg td{border-color:#1d3f66}
 .sos .sosh{display:flex;justify-content:space-between;align-items:center;margin:-.1rem 0 .5rem}.sos .sosh span{display:flex;flex:none}.sos .sosh small{font-size:.72rem}.sos .sosh button:first-child{margin-left:0}
 .sosl.soshd{cursor:default;padding:.1rem 0 .3rem;border-top:0;font-size:.62rem;font-weight:800;color:var(--dim);letter-spacing:.05em}.sos .easy{color:#3ddc84}.sos .hard{color:#ff6b6b}.sos .sosh button{background:var(--panel2,#1a2030);color:var(--dim);border:0;border-radius:.4rem;padding:.2rem .6rem;font-weight:800;margin-left:.25rem}.sos .sosh button.on{background:var(--gold);color:#000}
@@ -2884,16 +2889,19 @@ function allPicksBox(id, title){
   const cols = gridCols(L, teams), fin = !!FINALS[id];
   const scored = rows.map(r => { const g = gradeRow(r) || {}; return { r, g, pts: Object.entries(g).filter(([k, v]) => !k.endsWith('Txt') && v === 'W').length }; });
   scored.sort((a, b) => (fin ? b.pts - a.pts : 0) || (b.r.user_name === PNAME) - (a.r.user_name === PNAME) || a.r.user_name.localeCompare(b.r.user_name));
-  const head = `<tr><th></th>${cols.map(c => `<th>${esc(c.head)}<small>${esc(c.sub)}</small></th>`).join('')}${fin ? '<th>PTS</th>' : ''}</tr>`;
-  const body = scored.map(({ r, g, pts }) => `<tr class="${r.user_name === PNAME ? 'me' : ''}${isBot(r.user_name) ? ' bot' : ''}"><td class="n">${nameHTML(r.user_name)}</td>${cols.map(c => {
+  const head = `<tr><th></th>${cols.map(c => `<th>${esc(c.head)}<small>${esc(c.sub)}</small></th>`).join('')}${fin ? '<th class="pt">PTS</th>' : ''}</tr>`;
+  const body = scored.map(({ r, g, pts }) => `<tr class="${r.user_name === PNAME ? 'me' : ''}${isBot(r.user_name) ? ' bot' : ''}"><td class="n"><span class="nm">${nameHTML(r.user_name)}</span></td>${cols.map(c => {
     const v = r.picks[c.k]; if (!v) return '<td class="dim">–</td>';
     const d = c.diff(v, r.lines || {});
     return `<td class="${g[c.k] || ''}">${esc(c.cell(v, r.lines || {}))}${d ? `<small>${esc(d)}</small>` : ''}</td>`; }).join('')}${fin ? `<td class="pt">${pts}</td>` : ''}</tr>`).join('');
   const bot = fin && scored.find(x => isBot(x.r.user_name)), bn = bot && bot.r.user_name.replace(/ \(AI\)$/, '');
   const beat = bot ? scored.filter(x => !isBot(x.r.user_name) && x.pts > bot.pts).map(x => esc(x.r.user_name)) : [];
   const td = bot ? `<div class="tdline">${beat.length ? `<b>Took down ${esc(bn)}:</b> ${beat.join(', ')}` : `<b>${esc(bn)} wasn't taken down.</b> Nobody beat its ${bot.pts}.`}</div>` : '';
-  return `<div class="box">${title || "<h3>EVERYONE'S PICKS</h3>"}<table class="pg tnum">${head}${body}</table>${td}${rows.some(r => JSON.stringify(r.lines || {}) !== JSON.stringify(L)) ? '<div class="dim" style="font-size:.72rem;margin-top:.4rem">Small numbers: that player got a different line when they picked.</div>' : ''}</div>`;
+  return `<div class="box">${title || "<h3>EVERYONE'S PICKS</h3>"}<div class="pgw"><table class="pg tnum">${head}${body}</table></div>${td}${rows.some(r => JSON.stringify(r.lines || {}) !== JSON.stringify(L)) ? '<div class="dim" style="font-size:.72rem;margin-top:.4rem">Small numbers: that player got a different line when they picked.</div>' : ''}</div>`;
 }
+// results table: pin name and PTS only when the table is too wide to fit and has to scroll
+function pgFit(){ document.querySelectorAll('.pgw').forEach(w => w.classList.toggle('sc', w.scrollWidth > w.clientWidth + 1)); }
+new MutationObserver(pgFit).observe(document.documentElement, { childList: true, subtree: true }); addEventListener('resize', pgFit);
 function boardCount(id){
   if (!Array.isArray(BOARD)) return '';
   const n = BOARD.filter(r => r.game_id === id && Object.keys(r.picks || {}).length).length;
