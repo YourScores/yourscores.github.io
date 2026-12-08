@@ -270,6 +270,14 @@ tr.cut td{border-bottom:2px dashed var(--line)}
   #paneltitle,#dots{display:none}
   #wx{font-size:.8rem;flex:1;text-align:right}
   #clock{font-size:1.15rem}
+  #bell{background:none;border:0;color:var(--dim);padding:.2rem;margin:-.2rem -.2rem -.2rem 0;display:flex}
+  #bell.on{color:var(--gold)}
+  #bell[hidden]{display:none}
+  .alrow{display:flex;align-items:center;gap:.6rem;padding:.45rem 0}
+  .alrow>div{flex:1;font-size:.88rem}
+  .alrow small{display:block;color:var(--dim);font-size:.75rem}
+  .alrow .revbtn{flex:none;margin:0;font-size:.85rem;padding:.45rem 1rem;min-width:4.6rem}
+  .alrow .revbtn.off{background:none;color:var(--dim);border:1px solid var(--line)}
   #tabs{display:flex;width:100%;gap:.3rem;overflow-x:auto;scrollbar-width:none;scroll-behavior:smooth}
   #tabs::-webkit-scrollbar{display:none}
   #tabs.fr{-webkit-mask-image:linear-gradient(90deg,#000 82%,transparent);mask-image:linear-gradient(90deg,#000 82%,transparent)}
@@ -555,6 +563,7 @@ tr.cut td{border-bottom:2px dashed var(--line)}
   <div id="dots"></div>
   <div id="wx"></div>
   <div id="clock" class="tnum"></div>
+  <button id="bell" data-bell aria-label="Alerts" hidden><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg></button>
   <nav id="tabs"></nav>
 </div>
 <div id="stage"></div>
@@ -3287,40 +3296,82 @@ async function doInstall(){
 }
 if (PHONE && 'serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 
-/* ---------------- pick reminders (web push) ----------------
-   A player turns reminders on in the Picks tab; their phone's push address is saved by the Supabase
-   'remind' function. A few hours before a game, anyone who hasn't picked gets one notification.
-   iPhone allows this only in the home-screen app. Turning it off removes the address. */
+/* ---------------- push alerts (web push): pick reminders + game-day alerts ----------------
+   This phone's push address is saved by the Supabase 'remind' function with two switches:
+   picks (Picks tab: a nudge a few hours before a game you haven't picked) and gameday (My Teams: one alert on days
+   your teams play, 9 AM or 2 hours before an early game). Never two alerts in a day: a pick reminder carries the day's games.
+   iPhone allows this only in the home-screen app. Turning both off removes the address. */
 const PUSHFN = 'https://vkwqmnwdzqfmgeelomek.supabase.co/functions/v1/remind';
 const pushOK = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
-let REM = null, REMMSG = '', REMBUSY = false;
+let REM = null, REMMSG = '', REMBUSY = false;     // pick reminders
+let GD = null, GDMSG = '', GDBUSY = false;        // game-day alerts
+let pushSyncP = null;
 const b64u = s => { const p = '='.repeat((4 - s.length % 4) % 4), b = atob((s + p).replace(/-/g, '+').replace(/_/g, '/')); return Uint8Array.from(b, c => c.charCodeAt(0)); };
 const pushPost = body => fetch(PUSHFN, { method: 'POST', headers: { 'Content-Type': 'application/json', apikey: SBK }, body: JSON.stringify(body) }).then(r => r.json());
-async function remSync(){
-  if (!PHONE || !pushOK()) return (REM = false);
-  try { const reg = await navigator.serviceWorker.ready, s = await reg.pushManager.getSubscription();
-    REM = !!s && Notification.permission === 'granted';
-    // keep the saved name and boards current (once per visit)
-    if (REM && PNAME) pushPost({ action: 'sub', user: PNAME, lgs: pickLgs(), sub: s.toJSON() }).catch(() => {});
-  } catch(e){ REM = false; }
-  return REM;
+// the teams the game-day alert covers, with the short name it uses ("Vikings", "Gophers")
+const gdTeams = () => CFG.mnTeams.filter(t => t.path && t.team).map(t => ({ p: t.path, t: String(t.team),
+  n: /college/.test(t.path) ? (t.loc && !IS_DEFAULT ? t.loc : 'Gophers') : (t.short || t.label) }));
+const pushTz = () => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone || ''; } catch(e){ return ''; } };
+const pushBody = (kind, s) => ({ action: 'sub', kind, ...(PNAME ? { user: PNAME, lgs: pickLgs() } : {}), teams: gdTeams(), tz: pushTz(), sub: s.toJSON() });
+function remSync(){
+  // once per visit: read both switches and keep the saved name, teams and time zone current
+  return pushSyncP ||= (async () => {
+    if (!PHONE || !pushOK()){ REM = GD = false; return; }
+    try { const reg = await navigator.serviceWorker.ready, s = await reg.pushManager.getSubscription();
+      if (!s || Notification.permission !== 'granted'){ REM = GD = false; return; }
+      const r = await pushPost(pushBody('sync', s));
+      REM = !!r.picks; GD = !!r.gameday;
+    } catch(e){ REM = REM || false; GD = GD || false; }
+  })();
 }
-async function remindOn(){
-  REMMSG = '';
+async function pushOn(kind){
   const perm = await Notification.requestPermission();
-  if (perm !== 'granted'){ REMMSG = perm === 'denied' ? 'Notifications are blocked for YourScores. Turn them on in your phone settings, then try again.' : ''; return; }
+  if (perm !== 'granted') return perm === 'denied' ? 'Notifications are blocked for YourScores. Turn them on in your phone settings, then try again.' : null;
   const { key } = await fetch(PUSHFN + '?key=1', { headers: { apikey: SBK } }).then(r => r.json());
   const reg = await navigator.serviceWorker.ready;
   const s = await reg.pushManager.getSubscription() || await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64u(key) });
-  const r = await pushPost({ action: 'sub', user: PNAME, lgs: pickLgs(), sub: s.toJSON() });
-  if (r.ok){ REM = true; REMMSG = "Reminders on. You'll get one a few hours before game time if you haven't picked."; }
-  else REMMSG = "Couldn't turn reminders on. Try again in a minute.";
+  const r = await pushPost(pushBody(kind, s));
+  if (!r.ok) return "Couldn't turn that on. Try again in a minute.";
+  REM = !!r.picks; GD = !!r.gameday; return '';
 }
-async function remindOff(){
-  REMMSG = '';
+async function pushOff(kind){
   const reg = await navigator.serviceWorker.ready, s = await reg.pushManager.getSubscription();
-  if (s){ await pushPost({ action: 'unsub', endpoint: s.endpoint }).catch(() => {}); await s.unsubscribe().catch(() => {}); }
-  REM = false; REMMSG = 'Reminders off.';
+  if (s){ const r = await pushPost({ action: 'unsub', endpoint: s.endpoint, kind }).catch(() => ({ gone: true }));
+    if (r.gone) await s.unsubscribe().catch(() => {}); }
+  if (kind === 'picks') REM = false; else GD = false;
+}
+async function remindOn(){
+  REMMSG = '';
+  const m = await pushOn('picks');
+  REMMSG = m === '' ? "Reminders on. You'll get one a few hours before game time if you haven't picked." : (m || '');
+}
+async function remindOff(){ REMMSG = ''; await pushOff('picks'); REMMSG = 'Reminders off.'; }
+// game-day alerts: asked once on My Teams; the on/off switch sits at the bottom of My Teams
+// asked once; after "Not now" it comes back in 14 days, 3 asks at most. The bell turns it on any time.
+const gdAsked = () => { try { const a = JSON.parse(localStorage.getItem('ysGdAsk') || '{}'); return a.yes || (a.n || 0) >= 3 || (a.n && Date.now() - a.at < 14 * 864e5); } catch(e){ return true; } };
+function gdAnswer(yes){ try { const a = JSON.parse(localStorage.getItem('ysGdAsk') || '{}'); localStorage.setItem('ysGdAsk', JSON.stringify(yes ? { ...a, yes: 1 } : { n: (a.n || 0) + 1, at: Date.now() })); } catch(e){} }
+const gdCan = () => PHONE && pushOK() && CFG.mnTeams.length && !(window.Notification && Notification.permission === 'denied');
+function gdAsk(){
+  if (GDMSG && !GD) return `<div class="inst"><div style="font-size:.85rem">${esc(GDMSG)}</div></div>`;
+  if (GDMSG) return `<div class="inst"><b style="margin:0">You're set.</b><div class="dim" style="font-size:.8rem">${esc(GDMSG)}</div></div>`;
+  if (!gdCan()) return '';
+  if (GD === null){ remSync().then(() => { if (mTab === 'mn' && !mDetail && !mPick) mobileRender(true); }); return ''; }
+  if (GD || gdAsked() || installCard()) return '';
+  return `<div class="inst"><b>Get one alert on days your teams play?</b><div style="display:flex;gap:.6rem;margin-top:.2rem">
+    <button class="revbtn" data-gd="on"${GDBUSY ? ' disabled' : ''}>${GDBUSY ? '…' : 'Yes'}</button><button class="revbtn" data-gd="no" style="background:none;color:var(--dim);border:1px solid var(--line)">Not now</button></div></div>`;
+}
+// the bell in the header: both switches in one place
+let BELL = false;
+function bellBtn(){ const b = $('#bell'); if (!b) return;
+  b.hidden = !PHONE || !CFG.mnTeams.length || !(pushOK() || IS_IOS); b.classList.toggle('on', !!(GD || REM)); }
+function bellSheet(){
+  if (!BELL) return '';
+  if (!pushOK()) return `<div class="box"><h3>ALERTS</h3><div class="dim" style="font-size:.85rem">On iPhone, alerts work from the home-screen app. Add YourScores to your home screen, open it from there, and tap the bell.</div></div>`;
+  if (GD === null){ remSync().then(() => { if (BELL) mobileRender(true); }); return '<div class="box"><h3>ALERTS</h3><div class="dim">…</div></div>'; }
+  const row = (k, on, busy, name, sub) => `<div class="alrow"><div>${name}<small>${sub}</small></div><button class="revbtn ${on ? '' : 'off'}" data-al="${k}"${busy ? ' disabled' : ''}>${busy ? '…' : on ? 'On' : 'Off'}</button></div>`;
+  const blocked = window.Notification && Notification.permission === 'denied';
+  return `<div class="box"><h3>ALERTS</h3>${row('gd', GD, GDBUSY, 'Game-day alerts', 'One alert on days your teams play')}${PNAME && hasAnyPick() ? row('pk', REM, REMBUSY, 'Pick reminders', "Before games you haven't picked") : ''}
+    ${blocked ? '<div class="dim" style="font-size:.75rem;margin-top:.3rem">Notifications are blocked for YourScores. Turn them on in your phone settings.</div>' : GDMSG && !GD ? `<div class="dim" style="font-size:.75rem;margin-top:.3rem">${esc(GDMSG)}</div>` : ''}</div>`;
 }
 function remindLine(){
   if (!PHONE || !PNAME) return '';
@@ -3339,7 +3390,7 @@ function mobileContent(){
     return `<div class="mback"><button data-back>‹ Back</button><span>${esc(p.title)}</span></div>${p.html}`;
   }
   switch (mTab){
-    case 'mn':   return installCard() + shieldBar() + mnList();
+    case 'mn':   return installCard() + gdAsk() + shieldBar() + mnList();
     case 'nfl':  return `<div class="sub">${esc(panelNFL().title)}</div>` + panelNFL().html + `<div style="margin-top:1.2rem"></div>` + nflpBox() + nfltBox() + nsosBox() + `<div class="sub" style="margin-top:1.2rem">Standings</div>` + panelNFLStand().html;
     case 'nba':  return panelNBA().html + `<div style="margin-top:1.2rem"></div>` + (nblBox() || '') + (ntrBox() || '') + sosAll() + `<div class="sub" style="margin-top:1.2rem">Standings</div>` + panelNBAStand().html;
     case 'wr':   return panelWrestling().html;
@@ -3362,7 +3413,7 @@ function mobileRender(keepScroll, force){
   const onTab = $('#tabs button.on'); if (onTab){ const tb = $('#tabs'); tb.scrollLeft = onTab.offsetLeft - (tb.clientWidth - onTab.offsetWidth) / 2; }
   tabFade();
   if (mPick){ $('#stage').innerHTML = `<div class="panel show mp">${pickerHTML()}</div>`; pickerList(); return; }
-  $('#stage').innerHTML = `<div class="panel show mp">${mobileContent()}</div>`;
+  $('#stage').innerHTML = `<div class="panel show mp">${bellSheet()}${mobileContent()}</div>`; bellBtn();
   if (keepScroll) window.scrollTo(0, y);
 }
 // fade the tab row's edge when there are more tabs to scroll to
@@ -3394,7 +3445,7 @@ function closeGame(){ mDetail = null; mobileRender(); }
 window.addEventListener('popstate', () => { if (mDetail) closeGame(); });
 document.addEventListener('click', ev => {
   if (!PHONE) return;
-  const t = ev.target.closest('[data-nflp],[data-nflt],[data-nsosbox],[data-nsos],[data-nbl],[data-ntr],[data-sosbox],[data-rtp],[data-rtpg],[data-remind],[data-pklg2],[data-sos],[data-sosn],[data-bxs],[data-join],[data-joinno],[data-bet],[data-install],[data-installx],[data-pick],[data-pkdone],[data-pklg],[data-pkt],[data-pkrm],[data-pkshare],[data-pkmn],[data-shield],[data-reveal],[data-tab],[data-back],[data-inj],[data-gid],[data-mn]');
+  const t = ev.target.closest('[data-nflp],[data-nflt],[data-nsosbox],[data-nsos],[data-nbl],[data-ntr],[data-sosbox],[data-rtp],[data-rtpg],[data-remind],[data-gd],[data-bell],[data-al],[data-pklg2],[data-sos],[data-sosn],[data-bxs],[data-join],[data-joinno],[data-bet],[data-install],[data-installx],[data-pick],[data-pkdone],[data-pklg],[data-pkt],[data-pkrm],[data-pkshare],[data-pkmn],[data-shield],[data-reveal],[data-tab],[data-back],[data-inj],[data-gid],[data-mn]');
   if (!t) return;
   if (t.dataset.inj){
     const k = t.dataset.inj, [, path, tid] = k.split('|');
@@ -3404,6 +3455,27 @@ document.addEventListener('click', ev => {
     if (REMBUSY) return; REMBUSY = true; mobileRender(true);
     (t.dataset.remind === 'on' ? remindOn() : remindOff()).catch(() => { REMMSG = "Something went wrong. Try again in a minute."; })
       .finally(() => { REMBUSY = false; mobileRender(true); });
+    return; }
+  if (t.hasAttribute('data-bell')){ BELL = !BELL; GDMSG = ''; if (BELL) window.scrollTo(0, 0); mobileRender(true); return; }
+  if (!t.dataset.al) BELL = false;   // anything else closes the alerts sheet
+  if (t.dataset.al === 'pk'){
+    if (REMBUSY) return; REMBUSY = true; mobileRender(true);
+    (REM ? remindOff() : remindOn()).catch(() => { REMMSG = "Something went wrong. Try again in a minute."; })
+      .finally(() => { REMBUSY = false; mobileRender(true); });
+    return; }
+  if (t.dataset.al === 'gd'){
+    if (GDBUSY) return; GDBUSY = true; GDMSG = ''; mobileRender(true);
+    (GD ? pushOff('gameday') : pushOn('gameday').then(m => { if (m === '') gdAnswer(true); else GDMSG = m || ''; }))
+      .catch(() => { GDMSG = 'Something went wrong. Try again in a minute.'; })
+      .finally(() => { GDBUSY = false; mobileRender(true); });
+    return; }
+  if (t.dataset.gd){
+    const v = t.dataset.gd;
+    if (v === 'no'){ gdAnswer(false); mobileRender(true); return; }
+    if (GDBUSY) return; GDBUSY = true; GDMSG = ''; mobileRender(true);
+    (v === 'on' ? pushOn('gameday').then(m => { gdAnswer(m === ''); GDMSG = m === '' ? 'Turn off anytime with the bell at the top.' : (m || ''); }) : pushOff('gameday'))
+      .catch(() => { GDMSG = 'Something went wrong. Try again in a minute.'; })
+      .finally(() => { GDBUSY = false; mobileRender(true); });
     return; }
   if (t.dataset.bet){
     const [id, k, v] = t.dataset.bet.split('|');
