@@ -1,6 +1,6 @@
 {
  "rankSource": "NWCA Coaches Poll (ncaa.com)",
- "rankUpdated": "through Nov. 22, 2026",
+ "rankUpdated": "through Dec. 6, 2026",
  "top": [
   [
    1,
@@ -15,12 +15,12 @@
   [
    3,
    "Nebraska",
-   354
+   357
   ],
   [
    4,
    "Iowa",
-   352
+   349
   ],
   [
    5,
@@ -30,42 +30,42 @@
   [
    6,
    "Stanford",
-   304
+   319
   ],
   [
    7,
    "Minnesota",
-   290
+   288
   ],
   [
    8,
    "Missouri",
-   287
+   282
   ],
   [
    9,
    "NC State",
-   264
+   273
   ],
   [
    10,
    "Michigan",
-   256
+   265
   ],
   [
    11,
    "Iowa State",
-   246
+   245
   ],
   [
    12,
    "Ohio State",
-   240
+   226
   ],
   [
    13,
    "Cornell",
-   209
+   202
   ],
   [
    14,
@@ -75,32 +75,32 @@
   [
    15,
    "Arizona State",
-   180
+   174
   ],
   [
    16,
    "Pittsburgh",
-   145
+   156
   ],
   [
    17,
    "Northern Iowa",
-   132
+   140
   ],
   [
    18,
    "Oklahoma",
-   124
+   128
   ],
   [
    19,
    "Illinois",
-   121
+   114
   ],
   [
    20,
    "Lehigh",
-   98
+   76
   ]
  ],
  "gophers": [
@@ -249,6 +249,6 @@
    "result": ""
   }
  ],
- "updatedAt": "2026-12-03T16:35:06.863Z",
+ "updatedAt": "2026-12-09T04:47:48.001Z",
  "errors": []
 }
