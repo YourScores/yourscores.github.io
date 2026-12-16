@@ -1,106 +1,106 @@
 {
  "rankSource": "NWCA Coaches Poll (ncaa.com)",
- "rankUpdated": "through Dec. 6, 2026",
+ "rankUpdated": "through Dec. 15, 2026",
  "top": [
   [
    1,
    "Penn State",
-   400
+   399
   ],
   [
    2,
    "Oklahoma State",
-   384
+   385
   ],
   [
    3,
    "Nebraska",
-   357
+   358
   ],
   [
    4,
    "Iowa",
-   349
+   350
   ],
   [
    5,
    "Virginia Tech",
-   345
+   347
   ],
   [
    6,
-   "Stanford",
-   319
+   "Iowa State",
+   305
   ],
   [
    7,
-   "Minnesota",
-   288
-  ],
-  [
-   8,
-   "Missouri",
+   "Ohio State",
    282
   ],
   [
+   8,
+   "Arizona State",
+   278
+  ],
+  [
    9,
-   "NC State",
-   273
+   "Missouri",
+   272
   ],
   [
    10,
    "Michigan",
-   265
+   268
   ],
   [
    11,
-   "Iowa State",
-   245
+   "Stanford",
+   232
   ],
   [
    12,
-   "Ohio State",
-   226
+   "Rutgers",
+   222
   ],
   [
    13,
-   "Cornell",
-   202
+   "Minnesota",
+   221
   ],
   [
    14,
-   "Rutgers",
-   193
+   "NC State",
+   207
   ],
   [
    15,
-   "Arizona State",
-   174
+   "Oklahoma",
+   171
   ],
   [
    16,
-   "Pittsburgh",
-   156
+   "Cornell",
+   170
   ],
   [
    17,
-   "Northern Iowa",
-   140
+   "Pittsburgh",
+   133
   ],
   [
    18,
-   "Oklahoma",
-   128
+   "Northern Iowa",
+   132
   ],
   [
    19,
    "Illinois",
-   114
+   113
   ],
   [
    20,
    "Lehigh",
-   76
+   84
   ]
  ],
  "gophers": [
@@ -257,6 +257,6 @@
    "result": ""
   }
  ],
- "updatedAt": "2026-12-13T06:26:11.448Z",
+ "updatedAt": "2026-12-16T05:56:54.966Z",
  "errors": []
 }
