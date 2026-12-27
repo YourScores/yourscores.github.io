@@ -63,6 +63,13 @@ function tvOf(bc: any) {
   for (const b of list) { const n = b?.names?.[0] || b?.media?.shortName || b?.media?.name || ''; if (n) return String(n); }
   return '';
 }
+// Wolves games also stream on DAZN. ESPN lists it as "DAZN MIN", often after another channel, or shows only League Pass.
+function wolvesTv(tv: string, bc: any) {
+  if (/^DAZN/i.test(tv)) return 'DAZN';
+  if (/league pass/i.test(tv)) return 'DAZN / League Pass';
+  return (Array.isArray(bc) ? bc : []).some((b: any) => [...(b?.names || []), b?.media?.shortName].some(n => /^DAZN MIN/i.test(n || ''))) ? tv + ' / DAZN' : tv;
+}
+const isWolves = (cs: any) => (cs || []).some((x: any) => /Timberwolves/.test(x.team?.displayName || ''));
 const LGPATH = { nba: 'basketball/nba', nfl: 'football/nfl' } as const;
 const TEAM = { nba: { me: 'Wolves', path: LGPATH.nba }, nfl: { me: 'Vikings', path: LGPATH.nfl } } as const;
 
@@ -75,7 +82,7 @@ function schedCache() {
     games: (j.events || []).map((ev: any): Game | null => {
       const comp = ev.competitions?.[0] || {}, st = (comp.status || ev.status || {}).type || {};
       if (st.state === 'post' || st.completed || /postpon|cancel|suspend|forfeit/i.test(String(st.name || ''))) return null;
-      return { id: String(ev.id), path, date: ev.date, tbd: comp.timeValid === false || ev.timeValid === false, tv: tvOf(comp.broadcasts),
+      return { id: String(ev.id), path, date: ev.date, tbd: comp.timeValid === false || ev.timeValid === false, tv: isWolves(comp.competitors) ? wolvesTv(tvOf(comp.broadcasts), comp.broadcasts) : tvOf(comp.broadcasts),
         teams: (comp.competitors || []).map((x: any) => ({ id: String(x.team?.id || ''), home: x.homeAway === 'home', name: x.team?.shortDisplayName || x.team?.location || x.team?.displayName || '' })) };
     }).filter(Boolean)
   }));
@@ -114,7 +121,8 @@ async function matchup(lg: 'nba' | 'nfl', id: string, qs?: any) {
   const comp = s?.header?.competitions?.[0], cs = comp?.competitors || [];
   const away = cs.find((c: any) => c.homeAway === 'away'), home = cs.find((c: any) => c.homeAway === 'home');
   const nm = (c: any) => c?.team?.abbreviation === 'MIN' ? TEAM[lg].me : (c?.team?.location || c?.team?.shortDisplayName || c?.team?.displayName || '');
-  const tv = tvOf(comp?.broadcasts) || tvOf(s?.broadcasts);
+  const bc = tvOf(comp?.broadcasts) ? comp.broadcasts : s?.broadcasts;
+  const tv = isWolves(cs) ? wolvesTv(tvOf(bc), bc) : tvOf(bc);
   if (away && home) return { text: `${nm(away)} at ${nm(home)}`, tv };
   const sp = Array.isArray(qs) ? qs.find((q: any) => q?.t === 'spread') : null, opp = sp ? (sp.fav === 'MIN' ? sp.dog : sp.fav) : '';
   return { text: opp ? `${TEAM[lg].me} vs ${opp}` : `${TEAM[lg].me} game`, tv: '' };

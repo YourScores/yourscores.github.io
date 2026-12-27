@@ -745,6 +745,12 @@ function whenText(date){
   return fmt(d, { weekday:'short', month:'numeric', day:'numeric' }) + ' ' + t;
 }
 
+// Wolves games also stream on DAZN. ESPN lists it as "DAZN MIN", often after another channel, or shows only League Pass.
+function wolvesTv(tv, bc){
+  if (/^DAZN/i.test(tv)) return 'DAZN';
+  if (/league pass/i.test(tv)) return 'DAZN / League Pass';
+  return bc.some(b => [...(b.names || []), b.media?.shortName].some(n => /^DAZN MIN/i.test(n || ''))) ? tv + ' / DAZN' : tv;
+}
 /* normalize an ESPN event (scoreboard or team schedule) */
 function norm(ev){
   const c = ev.competitions?.[0] || {};
@@ -752,6 +758,7 @@ function norm(ev){
   const bc = c.broadcasts || [];
   let tv = '';
   for (const b of bc){ tv = b.names?.[0] || b.media?.shortName || ''; if (tv) break; }
+  if ((c.competitors || []).some(x => /Timberwolves/.test(x.team?.displayName || ''))) tv = wolvesTv(tv, bc);
   const teams = (c.competitors || []).map(x => ({
     id: x.team?.id, abbr: x.team?.abbreviation, name: x.team?.shortDisplayName || x.team?.displayName,
     logo: x.team?.logo || x.team?.logos?.[0]?.href || '',
